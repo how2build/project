@@ -12,15 +12,15 @@ const configured = !SUPABASE_URL.includes("YOUR-PROJECT");
 const db = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 const peso = value => "₱" + Number(value).toLocaleString("en-PH", { minimumFractionDigits: 2 });
 const tabs = {
-  buyer: ["Home", "Stalls", "Menu", "Cart", "My orders"],
-  seller: ["Orders", "Products", "My stall", "Overview"],
-  admin: ["Orders", "Products", "Stalls", "Accounts", "Overview", "Discounts", "Settings", "History"]
+  buyer: ["Home", "Stalls", "Menu", "Cart", "My orders", "Now serving"],
+  seller: ["Orders", "Products", "My stall", "Overview", "Now serving"],
+  admin: ["Orders", "Products", "Stalls", "Accounts", "Overview", "Discounts", "Settings", "History", "Now serving"]
 };
 const nextStep = { confirmed: ["preparing", "Start preparing"], preparing: ["ready", "Ready for pickup"], ready: ["completed", "Complete"] };
 const labels = { received: "Received", confirmed: "Confirmed", preparing: "Preparing", ready: "Ready for pickup", completed: "Completed", cancelled: "Cancelled", unpaid: "Not paid", submitted: "Waiting for verification", paid: "Paid", rejected: "Payment rejected" };
 const today = () => String(new Date(Date.now() + 8 * 3600000).getUTCDay());
 const seen = {};
-let shownView = "", stallId = 0, catalog = [];
+let scanned = Number(location.hash.match(/^#o(\d+)$/)?.[1] || 0), shownView = "", stallId = 0, catalog = [];
 let me = null, view = "", search = "", category = "", promo = "", cart = {}, signingUp = false, kind = "buyer", busy = false, ticket = 0;
 
 function el(tag, props = {}, ...children) {
@@ -66,7 +66,7 @@ async function start() {
   }
   if (me) {
     cart = restore();
-    view = tabs[me.role][0];
+    view = scanned ? (me.role === "buyer" ? "My orders" : "Orders") : tabs[me.role][0];
   }
   await show();
 }
@@ -134,6 +134,32 @@ function toggleFavorite(id) {
   act(show);
 }
 
+function productGroups(list) {
+  const groups = new Map();
+  for (const p of list) {
+    const key = p.stall_id + "|" + p.name;
+    groups.set(key, [...(groups.get(key) || []), p]);
+  }
+  return [...groups.values()].map(sizedCard);
+}
+
+function sizedCard(options) {
+  let node = productCard(options.find(p => p.available && p.stock > 0) || options[0]);
+  if (options.length < 2) return node;
+  const draw = chosen => {
+    const next = productCard(chosen);
+    const picker = el("select", { ariaLabel: "Size" }, options.map(p => new Option(p.size || "Standard", p.id)));
+    picker.value = chosen.id;
+    picker.onchange = () => draw(options.find(p => p.id === Number(picker.value)));
+    next.querySelector(".price").after(picker);
+    node.replaceWith(next);
+    node = next;
+  };
+  const wrap = el("div", {}, node);
+  draw(options.find(p => p.available && p.stock > 0) || options[0]);
+  return wrap.firstChild;
+}
+
 function productCard(p) {
   const open = p.stall?.open !== false && p.available && p.stock > 0 && (p.days ?? "0123456").includes(today());
   const photo = p.image_url
@@ -142,7 +168,7 @@ function productCard(p) {
   const add = button(open ? "Add to cart" : "Sold out", () => addToCart(p), open);
   add.disabled = !open;
   return card(photo, el("p", { className: "soft", textContent: [p.stall?.name, p.category].filter(Boolean).join(" · ") }),
-    el("h3", { textContent: p.name }), el("p", { textContent: p.description }),
+    el("h3", { textContent: p.name + (p.size ? ` · ${p.size}` : "") }), el("p", { textContent: p.description }),
     el("span", { className: "price", textContent: peso(p.price) }),
     el("p", { className: "soft", textContent: open ? `${p.stock} available` : "Unavailable" }),
     me?.role === "buyer" && add,
@@ -163,7 +189,7 @@ async function homePage() {
     me && el("div", { className: "tiles" }, [...new Set(list.map(p => p.category))].map(name => button(`${icon(name)} ${name}`, () => { category = name; search = ""; view = "Menu"; act(show); }))),
     shop.announcement && el("p", { className: "notice", textContent: shop.announcement }),
     el("h2", { textContent: "Featured" }),
-    grid((featured.length ? featured : list.slice(0, 4)).map(productCard), "Products are coming soon."),
+    grid(productGroups(featured.length ? list.filter(p => featured.some(x => x.name === p.name && x.stall_id === p.stall_id)) : list.slice(0, 4)), "Products are coming soon."),
     el("div", { className: "grid info" }, info.map(([title, text]) => card(el("h3", { textContent: title }), el("p", { textContent: text }))))
   ].filter(Boolean);
 }
@@ -202,15 +228,21 @@ function stallForm(stall, owners) {
 }
 
 async function stallsPage() {
-  const [list, items] = await Promise.all([stalls(), products()]);
+  const [list, items, rated] = await Promise.all([stalls(), products(), reviews()]);
   if (me.role === "admin") {
     const owners = await people();
-    return [stallForm(null, owners), ...list.map(stall => stallForm(stall, owners))];
+    return [stallForm(null, owners), ...list.map(stall => stallForm(stall, owners)),
+      el("h2", { textContent: "Reviews" }), grid(rated.map(r => card(el("p", { textContent: `${"★".repeat(r.stars)} ${r.author}: ${r.note}` }), button("Remove review", () => act(async () => {
+        await run(db.from("reviews").delete().eq("order_id", r.order_id));
+        await show();
+      }, "Review removed.")))), "No reviews yet.")];
   }
   return grid(list.map(stall => card(
     el("div", { className: "photo", textContent: "🏪", ariaHidden: "true" }),
     el("h3", { textContent: stall.name }), el("p", { textContent: stall.description }),
     el("p", { className: "soft", textContent: `${stall.open ? "Open" : "Closed"} · ${items.filter(p => p.stall_id === stall.id).length} products` }),
+    el("p", { textContent: rating(rated.filter(r => r.stall_id === stall.id)) }),
+    el("ul", {}, rated.filter(r => r.stall_id === stall.id && r.note).slice(0, 2).map(r => el("li", { textContent: `${r.author}: ${r.note}` }))),
     button("Visit stall", () => { stallId = stall.id; category = ""; search = ""; view = "Menu"; act(show); }, true))), "No stalls yet.");
 }
 
@@ -235,7 +267,7 @@ async function menuPage() {
     const saved = favorites();
     const shown = list.filter(p => p.name.toLowerCase().includes(search.trim().toLowerCase())
       && (!category || (category === "*" ? saved.includes(p.id) : p.category === category)));
-    results.replaceChildren(grid(shown.map(productCard), "No products match."));
+    results.replaceChildren(grid(productGroups(shown), "No products match."));
   };
   input.oninput = select.onchange = draw;
   draw();
@@ -289,6 +321,8 @@ function payForm(order, shop) {
     demo ? el("strong", { textContent: "DEMO PAYMENT. Do not send real money." })
       : el("img", { className: "qr", src: shop.qr_url, alt: "GCash QR code of the shop" }),
     el("p", { textContent: demo ? "To try it, enter any 13 digits." : `Send exactly ${peso(order.total)} to ${shop.gcash_name} ${shop.gcash_number}, or pay at the cashier.` }),
+    !demo && shop.gcash_number && button("Copy GCash number", () => navigator.clipboard.writeText(shop.gcash_number)
+      .then(() => say("GCash number copied."), () => say(`Copy it by hand: ${shop.gcash_number}`))),
     field("GCash reference number", { name: "ref", inputMode: "numeric", pattern: "[0-9]{13}", maxLength: 13, required: true }),
     el("button", { className: "primary", textContent: "Submit for verification" }));
   form.onsubmit = event => {
@@ -319,6 +353,7 @@ function orderCard(order, shop) {
     el("ul", {}, order.order_items.map(i => el("li", { textContent: `${i.name} × ${i.qty}` }))),
     order.discount > 0 && el("p", { textContent: "Discount: −" + peso(order.discount) }),
     el("strong", { textContent: "Total: " + peso(order.total) }),
+    !staff && open && receipt(order),
     !staff && open && el("p", { className: "soft", textContent: `${shop.pickup} Usual preparation: ${shop.prep_minutes} minutes after payment.` }),
     el("p", { textContent: "Payment: " + labels[order.payment] + (order.reference ? `, ref ${order.reference}` : "") }),
     order.status === "cancelled" && ["paid", "submitted"].includes(order.payment) && el("strong", { textContent: "Check the payment and refund it in person." }),
@@ -327,6 +362,38 @@ function orderCard(order, shop) {
 }
 
 const orders = () => run(db.from("orders").select("*, order_items(*), stall:stalls(*)").order("id", { ascending: false }));
+const reviews = () => run(db.from("reviews").select("*").order("order_id", { ascending: false }));
+
+function rating(list) {
+  if (!list.length) return "No ratings yet";
+  return `★ ${(list.reduce((sum, r) => sum + r.stars, 0) / list.length).toFixed(1)} (${list.length})`;
+}
+
+function reviewForm(order) {
+  const stars = el("select", { ariaLabel: "Stars" }, [5, 4, 3, 2, 1].map(n => new Option("★".repeat(n), n)));
+  const note = el("input", { maxLength: 200, name: "ref", placeholder: "Short comment (optional)", ariaLabel: "Comment" });
+  return el("div", { className: "panel" }, el("strong", { textContent: "Rate this stall" }), stars, note,
+    button("Send rating", () => act(async () => {
+      await run(db.rpc("add_review", { oid: order.id, rating: Number(stars.value), comment: note.value }));
+      await show();
+    }, "Thanks for your rating!"), true));
+}
+
+function receipt(order) {
+  const code = qrcode(0, "M");
+  code.addData(`${location.origin}${location.pathname}#o${order.id}`);
+  code.make();
+  return el("img", { className: "receipt", src: code.createDataURL(4), alt: `Receipt QR for order ${order.queue_no}` });
+}
+
+async function servingPage() {
+  const list = await run(db.rpc("now_serving"));
+  const board = (status, title) => [el("h2", { textContent: title }),
+    el("div", { className: "board" }, list.filter(o => o.status === status).map(o => el("div", { className: status },
+      el("div", { className: "queue", textContent: "#" + String(o.queue_no).padStart(3, "0") }), el("span", { textContent: o.stall }))))];
+  return [...board("ready", "Ready for pickup"), ...board("preparing", "Preparing")];
+}
+
 const orderLog = () => run(db.from("order_log").select("*").order("id", { ascending: false }).limit(500));
 const logList = list => el("details", {}, el("summary", { textContent: `Order log (${list.length})` }),
   el("p", { className: "soft", textContent: "Completed and cancelled orders move here after 3 days." }),
@@ -334,7 +401,8 @@ const logList = list => el("details", {}, el("summary", { textContent: `Order lo
 const settings = () => run(db.from("settings").select("*").eq("id", 1).single());
 
 async function ordersPage() {
-  const [list, shop, log] = await Promise.all([orders(), settings(), orderLog()]);
+  const [list, shop, log, rated] = await Promise.all([orders(), settings(), orderLog(), reviews()]);
+  const done = new Set(rated.map(r => r.order_id));
   if (me.role === "buyer") for (const o of list) {
     const key = me.id + ":" + o.id;
     if (seen[key] && seen[key] !== o.status) {
@@ -348,7 +416,12 @@ async function ordersPage() {
     await run(db.rpc("set_paused", { value: !shop.paused }));
     await show();
   }, "Ordering updated."));
-  return [el("div", { className: "row" }, button("Refresh", () => act(show)), pause), grid(list.map(o => orderCard(o, shop)), "No orders yet."), logList(log)];
+  return [el("div", { className: "row" }, button("Refresh", () => act(show)), pause), grid(list.map(o => {
+    const node = orderCard(o, shop);
+    if (o.id === scanned) node.className += " found";
+    if (me.role === "buyer" && o.status === "completed" && !done.has(o.id)) node.append(reviewForm(o));
+    return node;
+  }), "No orders yet."), logList(log)];
 }
 
 function productForm(p, shops) {
@@ -356,6 +429,7 @@ function productForm(p, shops) {
   const form = el("form", { className: p ? "card" : "panel" },
     el("h2", { textContent: p ? p.name : "Add a product" }),
     stall && el("label", {}, "Stall", stall),
+    field("Size (optional, use the same name for each size)", { name: "size", maxLength: 12, value: p?.size || "" }),
     field("Name", { name: "name", required: true, maxLength: 60, value: p?.name || "" }),
     field("Description", { name: "description", maxLength: 300, value: p?.description || "" }, "textarea"),
     field("Category", { name: "category", required: true, maxLength: 40, value: p?.category || "Others" }),
@@ -490,7 +564,7 @@ const pages = {
     const own = list.filter(p => shops.some(s => s.id === p.stall_id));
     return [productForm(null, shops), grid(own.map(p => productForm(p)), "No products yet.")];
   },
-  "Accounts": accountsPage, "Overview": overviewPage, "Discounts": discountsPage, "Settings": settingsPage, "History": historyPage
+  "Accounts": accountsPage, "Overview": overviewPage, "Discounts": discountsPage, "Settings": settingsPage, "History": historyPage, "Now serving": servingPage
 };
 
 $("authForm").onsubmit = event => {
@@ -536,7 +610,7 @@ $("switch").onclick = () => {
 setInterval(() => {
   const typing = $("app").contains(document.activeElement) && document.activeElement.tagName === "INPUT";
   const filled = [...document.querySelectorAll("input[name=ref]")].some(input => input.value);
-  if (me && !busy && !typing && !filled && !document.hidden && ["Orders", "My orders"].includes(view)) show().catch(error => say(error.message));
+  if (me && !busy && !typing && !filled && !document.hidden && ["Orders", "My orders", "Now serving"].includes(view)) show().catch(error => say(error.message));
 }, 15000);
 
 if (configured) act(start);
