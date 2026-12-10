@@ -112,7 +112,7 @@ button,input,select,textarea,.panel{border-radius:6px}
 .board .ready{background:#a8341f}
 .receipt{width:150px;align-self:center;background:#fff;padding:6px;border-radius:6px}
 .found{outline:4px solid var(--gold)}
-.details{white-space:pre-line;font-weight:600;overflow-wrap:anywhere}
+img{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
 .more{display:grid;gap:14px;padding-top:8px}
 .terms{text-align:left;max-width:640px;margin-inline:auto}
 footer summary{padding-bottom:0}
