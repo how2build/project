@@ -21,7 +21,7 @@ const labels = { received: "Received", confirmed: "Confirmed", preparing: "Prepa
 const today = () => String(new Date(Date.now() + 8 * 3600000).getUTCDay());
 const seen = {};
 let scanned = Number(location.hash.match(/^#o(\d+)$/)?.[1] || 0), shownView = "", stallId = 0, catalog = [];
-let me = null, view = "", search = "", category = "", promo = "", cart = {}, signingUp = false, kind = "buyer", busy = false, ticket = 0;
+let me = null, view = "", search = "", category = "", promo = "", cart = {}, signingUp = false, busy = false, ticket = 0;
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -66,7 +66,8 @@ async function start() {
   }
   if (me) {
     cart = restore();
-    view = scanned ? (me.role === "buyer" ? "My orders" : "Orders") : tabs[me.role][0];
+    me.mustChange = !!session.user.user_metadata?.must_change;
+    view = me.mustChange ? "Password" : scanned ? (me.role === "buyer" ? "My orders" : "Orders") : tabs[me.role][0];
   }
   await show();
 }
@@ -80,13 +81,13 @@ async function show() {
     if (mine === ticket) $("app").replaceChildren(...guest);
     return;
   }
-  const links = tabs[me.role].map(name => {
+  const links = (me.mustChange ? [] : tabs[me.role]).map(name => {
     const count = name === "Cart" ? Object.values(cart).reduce((a, b) => a + b, 0) : 0;
     const link = button(count ? `Cart (${count})` : name, () => { view = name; scrollTo(0, 0); $("app").replaceChildren(el("p", { textContent: "Loading…" })); show().catch(error => say(error.message)); });
     link.setAttribute("aria-current", name === view ? "page" : "false");
     return link;
   });
-  $("nav").append(...links, button("Log out", logout));
+  $("nav").append(...links, button("Password", () => { view = "Password"; act(show); }), button("Log out", logout));
   const content = await pages[view]();
   if (mine === ticket) $("app").classList.toggle("enter", shownView !== view);
   if (mine === ticket) shownView = view;
@@ -275,7 +276,9 @@ async function menuPage() {
 }
 
 async function cartPage() {
-  const [list, shop] = await Promise.all([products(), shopInfo()]);
+  const [list, shop] = await Promise.all([products(), settings()]);
+  const time = new Date(Date.now() + 8 * 3600000).toISOString().slice(11, 16);
+  const slot = el("select", {}, new Option("As soon as possible", ""), shop.pickup_slots.split(",").filter(s => s > time).map(s => new Option("Pre-order for " + clock(s), s)));
   const lines = list.filter(p => cart[p.id]);
   cart = Object.fromEntries(lines.map(p => [p.id, cart[p.id]]));
   save();
@@ -288,7 +291,7 @@ async function cartPage() {
       button("+", () => addToCart(p)),
       button("Remove", () => { delete cart[p.id]; save(); act(show); }))));
   const checkout = button("Place order", () => act(async () => {
-    const number = await run(db.rpc("place_order", { promo, cart: Object.entries(cart).map(([id, qty]) => ({ id: Number(id), qty })) }));
+    const number = await run(db.rpc("place_preorder", { slot: slot.value, promo, cart: Object.entries(cart).map(([id, qty]) => ({ id: Number(id), qty })) }));
     promo = "";
     cart = {};
     save();
@@ -299,6 +302,7 @@ async function cartPage() {
   const code = el("input", { value: promo, maxLength: 20, oninput: () => { promo = code.value; } });
   checkout.disabled = shop.paused;
   return el("div", { className: "panel" }, rows,
+    el("label", {}, "Pickup time", slot),
     el("label", {}, "Discount code (optional)", code),
     el("strong", { textContent: "Subtotal: " + peso(total) }),
     el("p", { textContent: "Payment method: GCash. Any discount appears on your order before you pay." }),
@@ -349,6 +353,7 @@ function orderCard(order, shop) {
     el("div", { className: "queue", textContent: "#" + String(order.queue_no).padStart(3, "0") }),
     el("p", { className: "soft", textContent: `${order.stall?.name || ""} · ${order.order_day}${staff ? ", " + order.buyer_name : ""}` }),
     el("span", { className: "badge", textContent: labels[order.status] }),
+    order.pickup_at && el("strong", { textContent: "Pre-order, pickup at " + clock(order.pickup_at) }),
     order.status !== "cancelled" && el("ol", { className: "steps" }, ["received", "confirmed", "preparing", "ready", "completed"].map((step, i, all) => el("li", { className: i <= all.indexOf(order.status) ? "done" : "", textContent: step === "ready" ? "Ready" : labels[step] }))),
     el("ul", {}, order.order_items.map(i => el("li", { textContent: `${i.name} × ${i.qty}` }))),
     order.discount > 0 && el("p", { textContent: "Discount: −" + peso(order.discount) }),
@@ -392,6 +397,59 @@ async function servingPage() {
     el("div", { className: "board" }, list.filter(o => o.status === status).map(o => el("div", { className: status },
       el("div", { className: "queue", textContent: "#" + String(o.queue_no).padStart(3, "0") }), el("span", { textContent: o.stall }))))];
   return [...board("ready", "Ready for pickup"), ...board("preparing", "Preparing")];
+}
+
+const clock = slot => new Date(`2000-01-01T${slot}`).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
+
+function download(name, rows) {
+  const cell = value => `"${String(value ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+  const url = URL.createObjectURL(new Blob(["\ufeff" + rows.map(row => row.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));
+  el("a", { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function reportPanel() {
+  const day = el("input", { type: "date", value: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) });
+  return el("div", { className: "panel" }, el("h2", { textContent: "Daily sales report" }), el("label", {}, "Date", day),
+    button("Download report", () => act(async () => {
+      const [live, logged] = await Promise.all([
+        run(db.from("orders").select("*, order_items(*), stall:stalls(name)").eq("order_day", day.value)),
+        run(db.from("order_log").select("*").eq("order_day", day.value))
+      ]);
+      const sales = live.map(o => ({ ...o, items: o.order_items, stall_name: o.stall?.name })).concat(logged).filter(o => o.status === "completed");
+      if (!sales.length) return "No completed sales on that date.";
+      download(`sales-${day.value}.csv`, [["Queue", "Stall", "Buyer", "Items", "Discount", "Total", "GCash reference"],
+        ...sales.map(o => [o.queue_no, o.stall_name, o.buyer_name, o.items.map(i => `${i.name} x${i.qty}`).join("; "), o.discount, o.total, o.reference]),
+        ["", "", "", "TOTAL", "", sales.reduce((sum, o) => sum + Number(o.total), 0), ""]]);
+      return "Report downloaded.";
+    }), true));
+}
+
+function bulkPanel() {
+  const file = el("input", { type: "file", accept: ".csv" });
+  return el("div", { className: "panel" }, el("h2", { textContent: "Upload a class list" }),
+    el("p", { className: "soft", textContent: "CSV file with the columns: name, student_id, email, role (buyer or seller). Up to 100 rows." }),
+    el("label", {}, "Class list", file),
+    button("Create accounts", () => act(async () => {
+      const text = await file.files[0]?.text();
+      if (!text) return "Choose a CSV file first.";
+      const rows = text.replace(/^\ufeff/, "").split(/\r?\n/).filter(line => line.trim()).slice(1).map(line => line.split(/[,;]/).map(part => part.trim().replace(/^"|"$/g, "")));
+      if (!rows.length || rows.length > 100) return "The list needs 1 to 100 rows below the heading.";
+      const results = [["name", "student_id", "email", "temporary_password", "result"]];
+      for (const [i, [name, student_id, email, role]] of rows.entries()) {
+        say(`Creating account ${i + 1} of ${rows.length}…`);
+        const password = newPassword();
+        try {
+          await manage({ action: "create", name, student_id, email, role: (role || "buyer").toLowerCase(), password });
+          results.push([name, student_id, email, password, "Created"]);
+        } catch (error) {
+          results.push([name, student_id, email, "", error.message]);
+        }
+      }
+      download("new-accounts.csv", results);
+      await show();
+      return `${results.filter(r => r[4] === "Created").length} of ${rows.length} created. Check new-accounts.csv.`;
+    }), true));
 }
 
 const orderLog = () => run(db.from("order_log").select("*").order("id", { ascending: false }).limit(500));
@@ -468,22 +526,103 @@ function productForm(p, shops) {
   return form;
 }
 
+let handover = "", finder = "";
+
+function newPassword() {
+  const letters = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  return Array.from(crypto.getRandomValues(new Uint32Array(12)), n => letters[n % letters.length]).join("");
+}
+
+async function manage(body) {
+  const { error } = await db.functions.invoke("manage-accounts", { body });
+  if (!error) return;
+  const detail = await error.context?.json?.().catch(() => null);
+  throw new Error(detail?.error || "Account service not reachable. Check that the manage-accounts function is deployed.");
+}
+
+function passwordPage() {
+  const form = el("form", { className: "panel" },
+    el("p", { textContent: me.mustChange ? "Your password was set by the administrator. Choose your own to continue." : "Choose a new password." }),
+    field("New password (10 characters or more)", { name: "password", type: "password", minLength: 10, maxLength: 72, required: true, autocomplete: "new-password" }),
+    el("button", { className: "primary", textContent: "Save password" }));
+  form.onsubmit = event => {
+    event.preventDefault();
+    const password = new FormData(form).get("password");
+    act(async () => {
+      await run(db.auth.updateUser({ password, data: { must_change: false } }));
+      me.mustChange = false;
+      view = tabs[me.role][0];
+      await show();
+    }, "Password changed.");
+  };
+  return form;
+}
+
 async function accountsPage() {
-  const list = await run(db.from("profiles").select("*").order("name"));
-  return grid(list.map(user => {
+  const [list, open] = await Promise.all([run(db.from("profiles").select("*").order("name")), orders()]);
+  const create = el("form", { className: "panel" },
+    el("h2", { textContent: "Create an account" }),
+    field("Full name", { name: "name", required: true, maxLength: 40 }),
+    field("Student ID (optional)", { name: "student_id", maxLength: 20 }),
+    field("Email", { name: "email", type: "email", required: true }),
+    el("label", {}, "Role", el("select", { name: "role" }, new Option("Buyer", "buyer"), new Option("Seller", "seller"))),
+    el("button", { className: "primary", textContent: "Create account" }));
+  create.onsubmit = event => {
+    event.preventDefault();
+    const row = Object.fromEntries(new FormData(create));
+    const password = newPassword();
+    act(async () => {
+      await manage({ action: "create", ...row, password });
+      handover = `Email: ${row.email}\nTemporary password: ${password}`;
+      await show();
+    }, "Account created. Copy the login details now.");
+  };
+  const details = handover && el("div", { className: "panel" }, el("h2", { textContent: "Give these to the person" }),
+    el("p", { className: "details", textContent: handover }),
+    button("Copy", () => navigator.clipboard.writeText(handover).then(() => say("Copied."), () => say("Copy it by hand.")), true),
+    button("Done", () => { handover = ""; act(show); }));
+  const results = el("div");
+  const search = el("input", { type: "search", placeholder: "Find a name or email", ariaLabel: "Find an account", value: finder });
+  const accountCard = user => {
     const self = user.id === me.id;
     const role = el("select", { disabled: self }, ["buyer", "seller", "admin"].map(r => new Option(r)));
     role.value = user.role;
     const active = el("input", { type: "checkbox", checked: user.active, disabled: self });
+    const sid = el("input", { value: user.student_id || "", maxLength: 20, disabled: self });
     const apply = button("Save", () => act(async () => {
-      await run(db.from("profiles").update({ role: role.value, active: active.checked }).eq("id", user.id));
+      await run(db.from("profiles").update({ role: role.value, active: active.checked, student_id: sid.value.trim() }).eq("id", user.id));
       await show();
     }, "Account updated."), true);
-    apply.disabled = self;
+        apply.disabled = self;
+    const reset = !self && user.role !== "admin" && button("Reset password", () => {
+      if (!confirm(`Reset the password for ${user.name}?`)) return;
+      const password = newPassword();
+      act(async () => {
+        await manage({ action: "reset", id: user.id, password });
+        handover = `Email: ${user.email}\nTemporary password: ${password}`;
+        await show();
+        scrollTo(0, 0);
+      }, "Password reset.");
+    });
+    const theirs = open.filter(o => o.buyer_id === user.id).map(o => el("div", { className: "row" },
+      el("span", { textContent: `#${o.queue_no} ${labels[o.status]}, ${peso(o.total)}` }),
+      button("Remove", () => {
+        if (confirm(`Move order #${o.queue_no} to the log? Open orders are cancelled.${o.payment === "unpaid" ? "" : " Check the payment and refund if needed."}`)) act(async () => {
+          await run(db.rpc("admin_remove_order", { oid: o.id }));
+          await show();
+        }, "Order moved to the log.");
+      })));
     return card(el("h2", { textContent: user.name }), el("p", { textContent: user.email }),
-      user.wants_seller && user.role === "buyer" && el("span", { className: "badge", textContent: "Wants to sell" }),
-      el("label", {}, "Role", role), el("label", { className: "check" }, active, "Active"), apply);
-  }), "No accounts.");
+      el("label", {}, "Student ID", sid), el("label", {}, "Role", role), el("label", { className: "check" }, active, "Active"), apply, reset, theirs);
+  };
+  const draw = () => {
+    finder = search.value;
+    const text = finder.trim().toLowerCase();
+    results.replaceChildren(grid(list.filter(u => (u.name + " " + u.email + " " + u.student_id).toLowerCase().includes(text)).map(accountCard), "No matching accounts."));
+  };
+  search.oninput = draw;
+  draw();
+  return [details, create, bulkPanel(), search, results].filter(Boolean);
 }
 
 async function overviewPage() {
@@ -499,7 +638,7 @@ async function overviewPage() {
   const sold = {};
   for (const item of done.flatMap(o => o.order_items)) sold[item.name] = (sold[item.name] || 0) + item.qty;
   const popular = Object.entries(sold).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  return [grid(stats.map(([name, value]) => card(el("p", { textContent: name }), el("div", { className: "queue", textContent: value }))), ""),
+  return [reportPanel(), grid(stats.map(([name, value]) => card(el("p", { textContent: name }), el("div", { className: "queue", textContent: value }))), ""),
     el("h2", { textContent: "Popular items" }),
     popular.length ? el("ol", {}, popular.map(([name, qty]) => el("li", { textContent: `${name}: ${qty} sold` }))) : el("p", { textContent: "No completed sales yet." })];
 }
@@ -510,6 +649,7 @@ async function settingsPage() {
   const form = el("form", { className: "panel" },
     text("Announcement", "announcement", 300), text("Shop hours", "hours", 100),
     text("Location", "location", 150), text("Pickup instructions", "pickup", 300),
+    field("Break times for pre-orders (24-hour, comma separated)", { name: "pickup_slots", value: shop.pickup_slots, pattern: "(([01]\\d|2[0-3]):[0-5]\\d(,([01]\\d|2[0-3]):[0-5]\\d)*)?" }),
     field("Preparation minutes", { name: "prep_minutes", type: "number", min: "1", max: "240", required: true, value: shop.prep_minutes }),
     el("button", { className: "primary", textContent: "Save settings" }));
   form.onsubmit = event => {
@@ -548,11 +688,18 @@ async function discountsPage() {
 
 async function historyPage() {
   const [list, people] = await Promise.all([
-    run(db.from("audit").select("*").order("id", { ascending: false }).limit(100)),
+    run(db.from("audit").select("*").order("id", { ascending: false }).limit(300)),
     run(db.from("profiles").select("id, name"))
   ]);
   const names = Object.fromEntries(people.map(p => [p.id, p.name]));
-  return el("ul", {}, list.map(a => el("li", { textContent: `${new Date(a.at).toLocaleString("en-PH")}: ${names[a.actor] || "System"}, ${a.action} ${a.area} ${a.ref || ""}` })));
+  const words = { INSERT: "added", UPDATE: "changed", DELETE: "deleted" };
+  const things = { profiles: "account", products: "product", orders: "order", stalls: "stall", settings: "shop settings", discounts: "discount" };
+  const line = a => el("li", { textContent: `${new Date(a.at).toLocaleString("en-PH")}: ${names[a.actor] || "System"} ${words[a.action]} ${things[a.area] || a.area} ${names[a.ref] || (a.area === "settings" ? "" : a.ref || "")}` });
+  const today = new Date().toDateString();
+  const fresh = list.filter(a => new Date(a.at).toDateString() === today);
+  const older = list.filter(a => new Date(a.at).toDateString() !== today);
+  return [el("h2", { textContent: "Today" }), fresh.length ? el("ul", {}, fresh.map(line)) : el("p", { textContent: "Nothing yet today." }),
+    el("details", {}, el("summary", { textContent: `Earlier (${older.length})` }), el("ul", {}, older.map(line)))];
 }
 
 const pages = {
@@ -564,7 +711,7 @@ const pages = {
     const own = list.filter(p => shops.some(s => s.id === p.stall_id));
     return [productForm(null, shops), grid(own.map(p => productForm(p)), "No products yet.")];
   },
-  "Accounts": accountsPage, "Overview": overviewPage, "Discounts": discountsPage, "Settings": settingsPage, "History": historyPage, "Now serving": servingPage
+  "Accounts": accountsPage, "Overview": overviewPage, "Discounts": discountsPage, "Settings": settingsPage, "History": historyPage, "Now serving": servingPage, "Password": passwordPage
 };
 
 $("authForm").onsubmit = event => {
@@ -573,7 +720,7 @@ $("authForm").onsubmit = event => {
   const { email, password, fullname } = Object.fromEntries(new FormData(form));
   act(async () => {
     if (signingUp) {
-      const data = await run(db.auth.signUp({ email, password, options: { data: { name: fullname.trim(), wants_seller: String(kind === "seller") }, emailRedirectTo: location.origin + location.pathname } }));
+      const data = await run(db.auth.signUp({ email, password, options: { data: { name: fullname.trim() }, emailRedirectTo: location.origin + location.pathname } }));
       if (!data.session) {
         $("switch").click();
         form.elements.password.value = "";
@@ -585,18 +732,8 @@ $("authForm").onsubmit = event => {
     form.reset();
     const message = await start();
     if (message) return message;
-    if (kind === "seller" && me?.role === "buyer") return "Seller access needs administrator approval. You can shop as a buyer for now.";
   });
 };
-
-for (const choice of document.querySelectorAll("[data-kind]")) {
-  choice.onclick = () => {
-    kind = choice.dataset.kind;
-    for (const other of document.querySelectorAll("[data-kind]")) other.setAttribute("aria-pressed", String(other === choice));
-    $("authHint").textContent = kind === "seller" ? "Run your own stall. New sellers need administrator approval." : "Order from campus stalls.";
-    say("");
-  };
-}
 
 $("switch").onclick = () => {
   signingUp = !signingUp;

@@ -115,3 +115,4 @@ button,input,select,textarea,.panel{border-radius:6px}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .qr{-webkit-touch-callout:default}
+.details{white-space:pre-line;font-weight:600;overflow-wrap:anywhere}
