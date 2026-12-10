@@ -1,19 +1,27 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const say = text => { $("msg").textContent = text; };
+let timer;
+const say = text => {
+  clearTimeout(timer);
+  $("msg").textContent = text;
+  timer = setTimeout(() => { $("msg").textContent = ""; }, 8000);
+};
+const icons = [[/shirt|uniform|pe /i, "👕"], [/lace|id /i, "🪪"], [/pad|book|notebook/i, "📒"], [/pen|supplies/i, "🖊️"], [/water|drink/i, "🥤"], [/sandwich|food|snack/i, "🥪"], [/gadget|usb/i, "🎧"]];
+const icon = text => icons.find(([pattern]) => pattern.test(text))?.[1] || "🛍️";
 const configured = !SUPABASE_URL.includes("YOUR-PROJECT");
 const db = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 const peso = value => "₱" + Number(value).toLocaleString("en-PH", { minimumFractionDigits: 2 });
 const tabs = {
-  buyer: ["Home", "Menu", "Cart", "My orders"],
-  seller: ["Orders", "Products", "Overview"],
-  admin: ["Orders", "Products", "Accounts", "Overview", "Discounts", "Settings", "History"]
+  buyer: ["Home", "Stalls", "Menu", "Cart", "My orders"],
+  seller: ["Orders", "Products", "My stall", "Overview"],
+  admin: ["Orders", "Products", "Stalls", "Accounts", "Overview", "Discounts", "Settings", "History"]
 };
 const nextStep = { confirmed: ["preparing", "Start preparing"], preparing: ["ready", "Ready for pickup"], ready: ["completed", "Complete"] };
 const labels = { received: "Received", confirmed: "Confirmed", preparing: "Preparing", ready: "Ready for pickup", completed: "Completed", cancelled: "Cancelled", unpaid: "Not paid", submitted: "Waiting for verification", paid: "Paid", rejected: "Payment rejected" };
 const today = () => String(new Date(Date.now() + 8 * 3600000).getUTCDay());
 const seen = {};
-let me = null, view = "", search = "", category = "", promo = "", cart = {}, signingUp = false, busy = false, ticket = 0;
+let stallId = 0, catalog = [];
+let me = null, view = "", search = "", category = "", promo = "", cart = {}, signingUp = false, kind = "buyer", busy = false, ticket = 0;
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -74,13 +82,13 @@ async function show() {
   }
   const links = tabs[me.role].map(name => {
     const count = name === "Cart" ? Object.values(cart).reduce((a, b) => a + b, 0) : 0;
-    const link = button(count ? `Cart (${count})` : name, () => { view = name; act(show); });
+    const link = button(count ? `Cart (${count})` : name, () => { view = name; scrollTo(0, 0); $("app").replaceChildren(el("p", { textContent: "Loading…" })); show().catch(error => say(error.message)); });
     link.setAttribute("aria-current", name === view ? "page" : "false");
     return link;
   });
   $("nav").append(...links, button("Log out", logout));
   const content = await pages[view]();
-  if (mine === ticket) $("app").replaceChildren(el("h1", { textContent: view }), ...[content].flat());
+  if (mine === ticket) $("app").replaceChildren(...(view === "Home" ? [] : [el("h1", { textContent: view })]), ...[content].flat());
 }
 
 const logout = () => act(async () => {
@@ -90,9 +98,22 @@ const logout = () => act(async () => {
   await show();
 });
 
-const products = () => run(db.from("products").select("*").order("name"));
+const products = async () => catalog = await run(db.from("products").select("*, stall:stalls(name, open)").order("name"));
+const stalls = () => run(db.from("stalls").select(me ? "*" : "id, name, description, open").order("name"));
+const managed = list => me.role === "admin" ? list : list.filter(stall => stall.owner_id === me.id);
+
+async function upload(file) {
+  if (file.size > 2097152) throw new Error("The photo must be 2 MB or smaller.");
+  const path = `${crypto.randomUUID()}.${file.type.split("/")[1]}`;
+  await run(db.storage.from("photos").upload(path, file, { contentType: file.type }));
+  return db.storage.from("photos").getPublicUrl(path).data.publicUrl;
+}
 
 function addToCart(product) {
+  if (catalog.some(p => cart[p.id] && p.stall_id !== product.stall_id)) {
+    if (!confirm("Your cart has items from another stall. Start a new cart?")) return;
+    cart = {};
+  }
   const qty = (cart[product.id] || 0) + 1;
   if (qty > Math.min(product.stock, 20)) return say("You cannot add more of this item.");
   cart[product.id] = qty;
@@ -112,13 +133,13 @@ function toggleFavorite(id) {
 }
 
 function productCard(p) {
-  const open = p.available && p.stock > 0 && (p.days ?? "0123456").includes(today());
+  const open = p.stall?.open !== false && p.available && p.stock > 0 && (p.days ?? "0123456").includes(today());
   const photo = p.image_url
     ? el("img", { className: "photo", src: p.image_url, alt: p.name, loading: "lazy" })
-    : el("div", { className: "photo", textContent: p.name.charAt(0) });
+    : el("div", { className: "photo", textContent: icon(p.name + " " + p.category), ariaHidden: "true" });
   const add = button(open ? "Add to cart" : "Sold out", () => addToCart(p), open);
   add.disabled = !open;
-  return card(photo, el("p", { className: "soft", textContent: p.category }),
+  return card(photo, el("p", { className: "soft", textContent: [p.stall?.name, p.category].filter(Boolean).join(" · ") }),
     el("h3", { textContent: p.name }), el("p", { textContent: p.description }),
     el("span", { className: "price", textContent: peso(p.price) }),
     el("p", { className: "soft", textContent: open ? `${p.stock} available` : "Unavailable" }),
@@ -135,6 +156,9 @@ async function homePage() {
       el("h2", { textContent: "Your campus essentials, ready when you are." }),
       el("p", { textContent: shop.paused ? "Ordering is paused for now." : `Orders are usually ready in about ${shop.prep_minutes} minutes after payment is verified.` }),
       me && button("Shop the menu", () => { view = "Menu"; act(show); }, true)),
+    el("div", { className: "how" }, [["1. Choose", "Add your items to the cart."], ["2. Pay", "Send by GCash or pay at the cashier."], ["3. Pick up", "Show your queue number at the counter."]].map(([title, text]) => el("div", {}, el("h3", { textContent: title }), el("span", { textContent: text })))),
+    me && list.length && el("h2", { textContent: "Shop by category" }),
+    me && el("div", { className: "tiles" }, [...new Set(list.map(p => p.category))].map(name => button(`${icon(name)} ${name}`, () => { category = name; search = ""; view = "Menu"; act(show); }))),
     shop.announcement && el("p", { className: "notice", textContent: shop.announcement }),
     el("h2", { textContent: "Featured" }),
     grid((featured.length ? featured : list.slice(0, 4)).map(productCard), "Products are coming soon."),
@@ -142,8 +166,62 @@ async function homePage() {
   ].filter(Boolean);
 }
 
+const people = async () => (await run(db.from("profiles").select("*").order("name"))).filter(user => user.role === "seller");
+
+function stallForm(stall, owners) {
+  const admin = me.role === "admin";
+  const text = (label, name, max) => field(label, { name, maxLength: max, value: stall?.[name] || "" });
+  const owner = owners && el("select", { name: "owner_id" }, new Option("No owner yet", ""), owners.map(user => new Option(`${user.name} (${user.email})`, user.id)));
+  if (owner) owner.value = stall?.owner_id || "";
+  const form = el("form", { className: "panel" },
+    el("h2", { textContent: stall ? stall.name : "Add a stall" }),
+    field("Stall name", { name: "name", required: true, maxLength: 60, value: stall?.name || "" }),
+    text("Description", "description", 200),
+    admin && el("label", {}, "Seller who runs it", owner),
+    stall && [text("GCash account name", "gcash_name", 60), text("GCash number", "gcash_number", 20),
+      field("Upload GCash QR (leave empty to keep the current one)", { name: "qr", type: "file", accept: "image/jpeg,image/png,image/webp" }),
+      el("p", { className: "soft", textContent: stall.qr_url ? "A QR code is saved." : "No QR yet, so payment is in demo mode." }),
+      el("label", { className: "check" }, el("input", { type: "checkbox", name: "open", checked: stall.open }), "Open for orders")],
+    el("button", { className: "primary", textContent: stall ? "Save stall" : "Add stall" }));
+  form.onsubmit = event => {
+    event.preventDefault();
+    const row = Object.fromEntries(new FormData(form));
+    const file = form.elements.qr?.files[0];
+    delete row.qr;
+    if (admin) row.owner_id = row.owner_id || null;
+    if (stall) row.open = form.elements.open.checked;
+    act(async () => {
+      if (file) row.qr_url = await upload(file);
+      await run(stall ? db.from("stalls").update(row).eq("id", stall.id) : db.from("stalls").insert(row));
+      await show();
+    }, "Stall saved.");
+  };
+  return form;
+}
+
+async function stallsPage() {
+  const [list, items] = await Promise.all([stalls(), products()]);
+  if (me.role === "admin") {
+    const owners = await people();
+    return [stallForm(null, owners), ...list.map(stall => stallForm(stall, owners))];
+  }
+  return grid(list.map(stall => card(
+    el("div", { className: "photo", textContent: "🏪", ariaHidden: "true" }),
+    el("h3", { textContent: stall.name }), el("p", { textContent: stall.description }),
+    el("p", { className: "soft", textContent: `${stall.open ? "Open" : "Closed"} · ${items.filter(p => p.stall_id === stall.id).length} products` }),
+    button("Visit stall", () => { stallId = stall.id; category = ""; search = ""; view = "Menu"; act(show); }, true))), "No stalls yet.");
+}
+
+async function myStallPage() {
+  const mine = managed(await stalls());
+  return mine.length ? mine.map(stall => stallForm(stall)) : el("p", { textContent: "No stall is assigned to you yet. Ask the administrator." });
+}
+
 async function menuPage() {
-  const list = await products();
+  const [all, shops] = await Promise.all([products(), stalls()]);
+  const list = all.filter(p => !stallId || p.stall_id === stallId);
+  const picker = el("select", { ariaLabel: "Stall", onchange: () => { stallId = Number(picker.value); category = ""; act(show); } }, new Option("All stalls", 0), shops.map(stall => new Option(stall.name, stall.id)));
+  picker.value = stallId;
   const results = el("div");
   const input = el("input", { type: "search", placeholder: "Search products", value: search, ariaLabel: "Search products" });
   const names = [...new Set(list.map(p => p.category))].sort();
@@ -159,7 +237,7 @@ async function menuPage() {
   };
   input.oninput = select.onchange = draw;
   draw();
-  return [el("div", { className: "toolbar" }, input, select), results];
+  return [el("div", { className: "toolbar" }, picker, input, select), results];
 }
 
 async function cartPage() {
@@ -233,19 +311,20 @@ function orderCard(order, shop) {
   if (open && (staff ? order.status !== "ready" : order.status === "received" && unpaid)) actions.push(update(order, "cancelled", "Cancel order"));
   return card(
     el("div", { className: "queue", textContent: "#" + String(order.queue_no).padStart(3, "0") }),
-    el("p", { className: "soft", textContent: `${order.order_day}${staff ? ", " + order.buyer_name : ""}` }),
+    el("p", { className: "soft", textContent: `${order.stall?.name || ""} · ${order.order_day}${staff ? ", " + order.buyer_name : ""}` }),
     el("span", { className: "badge", textContent: labels[order.status] }),
+    order.status !== "cancelled" && el("ol", { className: "steps" }, ["received", "confirmed", "preparing", "ready", "completed"].map((step, i, all) => el("li", { className: i <= all.indexOf(order.status) ? "done" : "", textContent: step === "ready" ? "Ready" : labels[step] }))),
     el("ul", {}, order.order_items.map(i => el("li", { textContent: `${i.name} × ${i.qty}` }))),
     order.discount > 0 && el("p", { textContent: "Discount: −" + peso(order.discount) }),
     el("strong", { textContent: "Total: " + peso(order.total) }),
     !staff && open && el("p", { className: "soft", textContent: `${shop.pickup} Usual preparation: ${shop.prep_minutes} minutes after payment.` }),
     el("p", { textContent: "Payment: " + labels[order.payment] + (order.reference ? `, ref ${order.reference}` : "") }),
     order.status === "cancelled" && ["paid", "submitted"].includes(order.payment) && el("strong", { textContent: "Check the payment and refund it in person." }),
-    !staff && open && unpaid && payForm(order, shop),
+    !staff && open && unpaid && payForm(order, order.stall),
     el("div", { className: "row" }, actions));
 }
 
-const orders = () => run(db.from("orders").select("*, order_items(*)").order("id", { ascending: false }));
+const orders = () => run(db.from("orders").select("*, order_items(*), stall:stalls(*)").order("id", { ascending: false }));
 const settings = () => run(db.from("settings").select("*").eq("id", 1).single());
 
 async function ordersPage() {
@@ -259,16 +338,18 @@ async function ordersPage() {
     }
     seen[key] = o.status;
   }
-  const pause = me.role !== "buyer" && button(shop.paused ? "Resume ordering" : "Pause ordering", () => act(async () => {
+  const pause = me.role === "admin" && button(shop.paused ? "Resume ordering" : "Pause ordering", () => act(async () => {
     await run(db.rpc("set_paused", { value: !shop.paused }));
     await show();
   }, "Ordering updated."));
   return [el("div", { className: "row" }, button("Refresh", () => act(show)), pause), grid(list.map(o => orderCard(o, shop)), "No orders yet.")];
 }
 
-function productForm(p) {
+function productForm(p, shops) {
+  const stall = !p && el("select", { name: "stall_id", required: true }, shops.map(s => new Option(s.name, s.id)));
   const form = el("form", { className: p ? "card" : "panel" },
     el("h2", { textContent: p ? p.name : "Add a product" }),
+    stall && el("label", {}, "Stall", stall),
     field("Name", { name: "name", required: true, maxLength: 60, value: p?.name || "" }),
     field("Description", { name: "description", maxLength: 300, value: p?.description || "" }, "textarea"),
     field("Category", { name: "category", required: true, maxLength: 40, value: p?.category || "Others" }),
@@ -299,12 +380,7 @@ function productForm(p) {
     row.name = row.name.trim();
     row.featured = form.elements.featured.checked;
     act(async () => {
-      if (file) {
-        if (file.size > 2097152) throw new Error("The photo must be 2 MB or smaller.");
-        const path = `${crypto.randomUUID()}.${file.type.split("/")[1]}`;
-        await run(db.storage.from("photos").upload(path, file, { contentType: file.type }));
-        row.image_url = db.storage.from("photos").getPublicUrl(path).data.publicUrl;
-      }
+      if (file) row.image_url = await upload(file);
       await run(p ? db.from("products").update(row).eq("id", p.id) : db.from("products").insert(row));
       await show();
     }, "Product saved.");
@@ -325,6 +401,7 @@ async function accountsPage() {
     }, "Account updated."), true);
     apply.disabled = self;
     return card(el("h2", { textContent: user.name }), el("p", { textContent: user.email }),
+      user.wants_seller && user.role === "buyer" && el("span", { className: "badge", textContent: "Wants to sell" }),
       el("label", {}, "Role", role), el("label", { className: "check" }, active, "Active"), apply);
   }), "No accounts.");
 }
@@ -353,8 +430,6 @@ async function settingsPage() {
     text("Announcement", "announcement", 300), text("Shop hours", "hours", 100),
     text("Location", "location", 150), text("Pickup instructions", "pickup", 300),
     field("Preparation minutes", { name: "prep_minutes", type: "number", min: "1", max: "240", required: true, value: shop.prep_minutes }),
-    text("GCash account name", "gcash_name", 60), text("GCash number", "gcash_number", 20),
-    field("QR: gcash-qr.png or https link (empty means demo)", { name: "qr_url", value: shop.qr_url, pattern: "gcash-qr\\.png|https://.*" }),
     el("button", { className: "primary", textContent: "Save settings" }));
   form.onsubmit = event => {
     event.preventDefault();
@@ -400,10 +475,13 @@ async function historyPage() {
 }
 
 const pages = {
-  "Home": homePage, "Menu": menuPage, "Cart": cartPage, "My orders": ordersPage, "Orders": ordersPage,
+  "Home": homePage, "Stalls": stallsPage, "My stall": myStallPage, "Menu": menuPage, "Cart": cartPage, "My orders": ordersPage, "Orders": ordersPage,
   "Products": async () => {
-    const list = await products();
-    return [productForm(), grid(list.map(productForm), "No products yet.")];
+    const [list, all] = await Promise.all([products(), stalls()]);
+    const shops = managed(all);
+    if (!shops.length) return el("p", { textContent: "No stall is assigned to you yet. Ask the administrator." });
+    const own = list.filter(p => shops.some(s => s.id === p.stall_id));
+    return [productForm(null, shops), grid(own.map(p => productForm(p)), "No products yet.")];
   },
   "Accounts": accountsPage, "Overview": overviewPage, "Discounts": discountsPage, "Settings": settingsPage, "History": historyPage
 };
@@ -414,15 +492,30 @@ $("authForm").onsubmit = event => {
   const { email, password, fullname } = Object.fromEntries(new FormData(form));
   act(async () => {
     if (signingUp) {
-      const data = await run(db.auth.signUp({ email, password, options: { data: { name: fullname.trim() }, emailRedirectTo: location.origin + location.pathname } }));
-      if (!data.session) return "Check your email to confirm your account, then log in.";
+      const data = await run(db.auth.signUp({ email, password, options: { data: { name: fullname.trim(), wants_seller: String(kind === "seller") }, emailRedirectTo: location.origin + location.pathname } }));
+      if (!data.session) {
+        $("switch").click();
+        form.elements.password.value = "";
+        return "Check your email to confirm your account, then log in.";
+      }
     } else {
       await run(db.auth.signInWithPassword({ email, password }));
     }
     form.reset();
-    return start();
+    const message = await start();
+    if (message) return message;
+    if (kind === "seller" && me?.role === "buyer") return "Seller access needs administrator approval. You can shop as a buyer for now.";
   });
 };
+
+for (const choice of document.querySelectorAll("[data-kind]")) {
+  choice.onclick = () => {
+    kind = choice.dataset.kind;
+    for (const other of document.querySelectorAll("[data-kind]")) other.setAttribute("aria-pressed", String(other === choice));
+    $("authHint").textContent = kind === "seller" ? "Run your own stall. New sellers need administrator approval." : "Order from campus stalls.";
+    say("");
+  };
+}
 
 $("switch").onclick = () => {
   signingUp = !signingUp;
