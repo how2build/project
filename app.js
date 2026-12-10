@@ -20,7 +20,7 @@ const nextStep = { confirmed: ["preparing", "Start preparing"], preparing: ["rea
 const labels = { received: "Received", confirmed: "Confirmed", preparing: "Preparing", ready: "Ready for pickup", completed: "Completed", cancelled: "Cancelled", unpaid: "Not paid", submitted: "Waiting for verification", paid: "Paid", rejected: "Payment rejected" };
 const today = () => String(new Date(Date.now() + 8 * 3600000).getUTCDay());
 const seen = {};
-let stallId = 0, catalog = [];
+let shownView = "", stallId = 0, catalog = [];
 let me = null, view = "", search = "", category = "", promo = "", cart = {}, signingUp = false, kind = "buyer", busy = false, ticket = 0;
 
 function el(tag, props = {}, ...children) {
@@ -88,6 +88,8 @@ async function show() {
   });
   $("nav").append(...links, button("Log out", logout));
   const content = await pages[view]();
+  if (mine === ticket) $("app").classList.toggle("enter", shownView !== view);
+  if (mine === ticket) shownView = view;
   if (mine === ticket) $("app").replaceChildren(...(view === "Home" ? [] : [el("h1", { textContent: view })]), ...[content].flat());
 }
 
@@ -325,10 +327,14 @@ function orderCard(order, shop) {
 }
 
 const orders = () => run(db.from("orders").select("*, order_items(*), stall:stalls(*)").order("id", { ascending: false }));
+const orderLog = () => run(db.from("order_log").select("*").order("id", { ascending: false }).limit(500));
+const logList = list => el("details", {}, el("summary", { textContent: `Order log (${list.length})` }),
+  el("p", { className: "soft", textContent: "Completed and cancelled orders move here after 3 days." }),
+  el("ul", {}, list.map(o => el("li", { textContent: `${o.order_day} #${o.queue_no}, ${o.stall_name || ""}, ${me.role === "buyer" ? "" : o.buyer_name + ", "}${o.items.map(i => `${i.name} × ${i.qty}`).join(", ")}, ${peso(o.total)}, ${labels[o.status]}, ${labels[o.payment]}${o.reference ? ", ref " + o.reference : ""}` }))));
 const settings = () => run(db.from("settings").select("*").eq("id", 1).single());
 
 async function ordersPage() {
-  const [list, shop] = await Promise.all([orders(), settings()]);
+  const [list, shop, log] = await Promise.all([orders(), settings(), orderLog()]);
   if (me.role === "buyer") for (const o of list) {
     const key = me.id + ":" + o.id;
     if (seen[key] && seen[key] !== o.status) {
@@ -342,7 +348,7 @@ async function ordersPage() {
     await run(db.rpc("set_paused", { value: !shop.paused }));
     await show();
   }, "Ordering updated."));
-  return [el("div", { className: "row" }, button("Refresh", () => act(show)), pause), grid(list.map(o => orderCard(o, shop)), "No orders yet.")];
+  return [el("div", { className: "row" }, button("Refresh", () => act(show)), pause), grid(list.map(o => orderCard(o, shop)), "No orders yet."), logList(log)];
 }
 
 function productForm(p, shops) {
@@ -407,7 +413,8 @@ async function accountsPage() {
 }
 
 async function overviewPage() {
-  const list = await orders();
+  const [current, log] = await Promise.all([orders(), orderLog()]);
+  const list = current.concat(log.map(o => ({ ...o, order_items: o.items })));
   const done = list.filter(o => o.status === "completed");
   const stats = [
     ["Total orders", list.length],

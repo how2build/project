@@ -1,4 +1,4 @@
-:root{--bg:#f5f6fa;--card:#fff;--ink:#101b36;--soft:#5b6580;--line:#e2e6f0;--navy:#0b2e6f;--blue:#1c4fbf;--gold:#ffcb05;--tint:#e9eefb;--shadow:0 6px 24px rgb(16 27 54/.08);color-scheme:light}
+:root{--bg:#f5f6fa;--card:#fff;--ink:#241a22;--soft:#5b6580;--line:#e2e6f0;--navy:#2a1c31;--blue:#1c4fbf;--gold:#ffcb05;--tint:#e9eefb;--shadow:0 6px 24px rgb(16 27 54/.08);color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#0b1222;--card:#141d33;--ink:#eef2fc;--soft:#a5b0ca;--line:#26324f;--tint:#1b2745;--blue:#7fa4ff;--shadow:0 6px 24px rgb(0 0 0/.35);color-scheme:dark}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -8,13 +8,13 @@ h1{font-size:clamp(1.8rem,4vw,2.4rem)}
 h2{font-size:1.4rem;margin-top:8px}
 header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 5% 12px;background:var(--navy);color:#fff;border-bottom:4px solid var(--gold)}
 .brand{font-size:1.35rem;margin:0;display:flex;gap:10px;align-items:center}
-.brand b{background:var(--gold);color:#0b2e6f;border-radius:4px 12px;padding:4px 9px}
+.brand b{background:var(--gold);color:#2a1c31;border-radius:4px 12px;padding:4px 9px}
 nav{display:flex;gap:4px;overflow-x:auto}
 nav button{background:none;border:0;color:#fff;white-space:nowrap}
-nav button[aria-current="page"]{background:var(--gold);color:#101b36}
+nav button[aria-current="page"]{background:var(--gold);color:#241a22}
 main{max-width:1140px;margin:auto;padding:28px max(5%,env(safe-area-inset-right)) 48px max(5%,env(safe-area-inset-left))}
 #msg{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));width:max-content;max-width:92vw;margin:0;font-weight:600}
-#msg:not(:empty){background:#101b36;color:#fff;border-left:6px solid var(--gold);border-radius:8px;padding:12px 18px;box-shadow:var(--shadow)}
+#msg:not(:empty){background:#241a22;color:#fff;border-left:6px solid var(--gold);border-radius:8px;padding:12px 18px;box-shadow:var(--shadow)}
 input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px}
 input,select,textarea{width:100%}
 button,select,input:not([type=checkbox]){min-height:44px}
@@ -28,9 +28,9 @@ label{display:grid;gap:4px;font-weight:600}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;max-width:520px;width:100%;margin-bottom:28px;box-shadow:var(--shadow)}
 .split{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:40px;align-items:center;margin-bottom:32px}
 .split h1{font-size:clamp(2.2rem,5vw,3.6rem)}
-.hero{background:radial-gradient(circle at 90% 20%,#2c66dd,transparent 45%),var(--navy);color:#fff;border-radius:8px 36px;padding:clamp(28px,6vw,64px);box-shadow:var(--shadow);border-bottom:8px solid var(--gold)}
+.hero{background:radial-gradient(circle at 90% 20%,#e8480c,transparent 45%),var(--navy);color:#fff;border-radius:8px 36px;padding:clamp(28px,6vw,64px);box-shadow:var(--shadow);border-bottom:8px solid var(--gold)}
 .hero h2{font-size:clamp(2.1rem,6vw,3.8rem);max-width:13ch}
-.hero button{background:var(--gold);border-color:var(--gold);color:#101b36}
+.hero button{background:var(--gold);border-color:var(--gold);color:#241a22}
 .notice{background:var(--card);border-left:6px solid var(--gold);border-radius:8px;padding:12px 16px}
 .how,.tiles{display:grid;gap:12px;margin:20px 0 28px}
 .how{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
@@ -49,7 +49,7 @@ label{display:grid;gap:4px;font-weight:600}
 .price{font-size:1.4rem;color:var(--blue);margin-top:auto}
 .soft{color:var(--soft)}
 .queue{font-size:3.2rem;overflow-wrap:anywhere}
-.badge{align-self:flex-start;background:var(--gold);color:#101b36;border-radius:20px;padding:2px 12px;font-weight:600}
+.badge{align-self:flex-start;background:var(--gold);color:#241a22;border-radius:20px;padding:2px 12px;font-weight:600}
 .steps{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;list-style:none;margin:4px 0;padding:0}
 .steps li{border-top:6px solid var(--line);border-radius:3px;font-size:.75rem;color:var(--soft)}
 .steps li.done{border-color:var(--gold);color:var(--ink);font-weight:600}
@@ -60,7 +60,7 @@ label{display:grid;gap:4px;font-weight:600}
 .check{display:flex;gap:8px;align-items:center}
 .check input{width:auto}
 fieldset{display:flex;flex-wrap:wrap;gap:12px;border:1px solid var(--line);border-radius:10px}
-footer{background:var(--navy);color:#dbe4fb;text-align:center;padding:28px 5% calc(28px + env(safe-area-inset-bottom))}
+footer{background:var(--navy);color:#f3e4ea;text-align:center;padding:28px 5% calc(28px + env(safe-area-inset-bottom))}
 @media (max-width:640px){
 header nav{position:fixed;left:0;right:0;bottom:0;background:var(--navy);border-top:3px solid var(--gold);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
 nav button{flex:1 0 auto;padding:8px 10px;font-size:.9rem}
@@ -72,3 +72,23 @@ footer{padding-bottom:110px}
 .choice{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--tint);padding:6px;border-radius:14px}
 .choice button{border:0;background:transparent}
 .choice button[aria-pressed="true"]{background:var(--navy);color:#fff}
+:root{--bg:#fbf7f2;--card:#fff;--ink:#241a22;--soft:#6e5f6a;--line:#eee3da;--navy:#2a1c31;--blue:#c2410c;--gold:#ffa23a;--tint:#fdeee1}
+@media (prefers-color-scheme:dark){:root{--bg:#141015;--card:#201a22;--ink:#f8f1ee;--soft:#bdadb6;--line:#362c39;--tint:#2d2129;--blue:#ffa866}}
+header,footer,header nav{background:#2a1c31}
+.primary,.choice button[aria-pressed="true"]{background:linear-gradient(135deg,#c93d08,#b51e62);border-color:transparent;color:#fff}
+.hero{background:linear-gradient(125deg,#2a1c31 20%,#8d2054 65%,#d2530f);border-bottom:0}
+button{transition:transform .18s,box-shadow .18s,background-color .18s,border-color .18s}
+button:not(:disabled):hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+button:not(:disabled):active{transform:scale(.96)}
+.enter>*,.enter .card{animation:rise .45s ease both}
+.enter .card:nth-child(2){animation-delay:.06s}
+.enter .card:nth-child(3){animation-delay:.12s}
+.enter .card:nth-child(n+4){animation-delay:.18s}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+#app>*+*{margin-top:16px}
+#msg{pointer-events:none}
+.card,.panel,.grid>*,.split>*{min-width:0}
+.steps li{font-size:0;height:6px}
+.actions button{flex:1 1 130px}
+summary{cursor:pointer;font-weight:600;padding:12px 0}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
