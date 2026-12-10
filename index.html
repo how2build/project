@@ -28,7 +28,15 @@
   </section>
   <div id="app"></div>
 </main>
-<footer><strong>STI Campus Store</strong><br>Order ahead, pay by GCash or at the cashier, and pick up on campus.</footer>
+<footer><strong>STI Campus Store</strong><br>Order ahead, pay by GCash or at the cashier, and pick up on campus.<details><summary>Terms of Service and Privacy</summary><div id="footerTerms" class="terms"></div></details></footer>
+<template id="termsText">
+<h3>Using the store</h3><ul><li>Use only your own account and keep your password private.</li><li>Give your real name. Fake or duplicate accounts may be removed.</li></ul>
+<h3>Buyers</h3><ul><li>Check your order before placing it. Pay the exact amount within 2 hours, or it is cancelled.</li><li>Send only the reference number of your own real payment.</li><li>Collect your order on the same day with your queue number.</li></ul>
+<h3>Strikes</h3><ul><li>You get a strike if an order is left unpaid and cancelled automatically, or if a seller cannot find your payment.</li><li>3 strikes within 30 days blocks new orders until the older ones expire or the administrator clears them.</li><li>Pranks, fake payments or edited screenshots may also be reported to the school, which decides any further action.</li></ul>
+<h3>Sellers</h3><ul><li>Sell only items allowed by the school, with honest names, prices, photos and stock.</li><li>Check GCash before verifying. Prepare paid orders, or refund the buyer in person.</li><li>A seller who takes payment without delivering may be deactivated and reported to the school.</li></ul>
+<h3>Refunds and problems</h3><ul><li>Payments go directly to the stall, not to this website. Refunds are arranged with the stall in person.</li><li>If something goes wrong after paying, use Report a problem on the order within 3 days and keep your GCash receipt.</li><li>If you think a strike is a mistake, talk to the administrator.</li></ul>
+<h3>Privacy</h3><ul><li>The store keeps your name, email, student ID, orders, payment reference numbers and strikes to run the shop.</li><li>Sellers see your name, student ID and orders from their stall. Administrators can see account and order records.</li><li>Ask the administrator to correct or remove your information. Records needed for a dispute may be kept.</li></ul>
+</template>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="config.js"></script>

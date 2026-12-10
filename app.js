@@ -1,4 +1,5 @@
 "use strict";
+document.getElementById("footerTerms").append(document.getElementById("termsText").content.cloneNode(true));
 const $ = id => document.getElementById(id);
 let timer;
 const say = text => {
@@ -14,7 +15,7 @@ const peso = value => "₱" + Number(value).toLocaleString("en-PH", { minimumFra
 const tabs = {
   buyer: ["Home", "Stalls", "Menu", "Cart", "My orders", "Now serving"],
   seller: ["Orders", "Products", "My stall", "Overview", "Now serving"],
-  admin: ["Orders", "Products", "Stalls", "Accounts", "Overview", "Discounts", "Settings", "History", "Now serving"]
+  admin: ["Orders", "Products", "Stalls", "Accounts", "Overview", "Discounts", "Settings", "History", "Reports", "Now serving"]
 };
 const nextStep = { confirmed: ["preparing", "Start preparing"], preparing: ["ready", "Ready for pickup"], ready: ["completed", "Complete"] };
 const labels = { received: "Received", confirmed: "Confirmed", preparing: "Preparing", ready: "Ready for pickup", completed: "Completed", cancelled: "Cancelled", unpaid: "Not paid", submitted: "Waiting for verification", paid: "Paid", rejected: "Payment rejected" };
@@ -67,7 +68,7 @@ async function start() {
   if (me) {
     cart = restore();
     me.mustChange = !!session.user.user_metadata?.must_change;
-    view = me.mustChange ? "Password" : scanned ? (me.role === "buyer" ? "My orders" : "Orders") : tabs[me.role][0];
+    view = me.mustChange ? "Password" : !me.terms_at ? "Terms" : scanned ? (me.role === "buyer" ? "My orders" : "Orders") : tabs[me.role][0];
   }
   await show();
 }
@@ -81,7 +82,7 @@ async function show() {
     if (mine === ticket) $("app").replaceChildren(...guest);
     return;
   }
-  const links = (me.mustChange ? [] : tabs[me.role]).map(name => {
+  const links = (me.mustChange || !me.terms_at ? [] : tabs[me.role]).map(name => {
     const count = name === "Cart" ? Object.values(cart).reduce((a, b) => a + b, 0) : 0;
     const link = button(count ? `Cart (${count})` : name, () => { view = name; scrollTo(0, 0); $("app").replaceChildren(el("p", { textContent: "Loading…" })); show().catch(error => say(error.message)); });
     link.setAttribute("aria-current", name === view ? "page" : "false");
@@ -91,7 +92,7 @@ async function show() {
   const content = await pages[view]();
   if (mine === ticket) $("app").classList.toggle("enter", shownView !== view);
   if (mine === ticket) shownView = view;
-  if (mine === ticket) $("app").replaceChildren(...(view === "Home" ? [] : [el("h1", { textContent: view })]), ...[content].flat());
+  if (mine === ticket) $("app").replaceChildren(...(view === "Home" ? [] : [el("h1", { textContent: view })]), ...[content].flat().filter(Boolean));
 }
 
 const logout = () => act(async () => {
@@ -452,6 +453,36 @@ function bulkPanel() {
     }), true));
 }
 
+function termsPage() {
+  const agree = el("input", { type: "checkbox" });
+  return el("div", { className: "panel terms" }, $("termsText").content.cloneNode(true),
+    el("label", { className: "check" }, agree, "I have read and agree to these Terms"),
+    button("Continue", () => agree.checked ? act(async () => {
+      await run(db.rpc("accept_terms"));
+      me.terms_at = new Date().toISOString();
+      view = tabs[me.role][0];
+      await show();
+    }) : say("Tick the box to agree first."), true));
+}
+
+const strikes = () => run(db.from("strikes").select("*").gt("at", new Date(Date.now() - 30 * 86400000).toISOString()));
+
+async function reportsPage() {
+  const list = await run(db.from("reports").select("*").order("at", { ascending: false }));
+  return grid(list.map(r => card(el("h3", { textContent: r.stall_name }), el("p", { textContent: `From ${r.buyer_name}, order ${r.order_id}` }), el("p", { textContent: r.note }),
+    button("Mark resolved", () => act(async () => {
+      await run(db.from("reports").delete().eq("order_id", r.order_id));
+      await show();
+    }, "Report resolved.")))), "No open reports.");
+}
+
+function reportButton(order) {
+  return button("Report a problem", () => {
+    const note = prompt("What happened? (at least 10 characters)");
+    if (note) act(async () => { await run(db.rpc("report_stall", { oid: order.id, details: note })); }, "Report sent to the administrator.");
+  });
+}
+
 const orderLog = () => run(db.from("order_log").select("*").order("id", { ascending: false }).limit(500));
 const logList = list => el("details", {}, el("summary", { textContent: `Order log (${list.length})` }),
   el("p", { className: "soft", textContent: "Completed and cancelled orders move here after 3 days." }),
@@ -461,6 +492,7 @@ const settings = () => run(db.from("settings").select("*").eq("id", 1).single())
 async function ordersPage() {
   const [list, shop, log, rated] = await Promise.all([orders(), settings(), orderLog(), reviews()]);
   const done = new Set(rated.map(r => r.order_id));
+  const mineStrikes = me.role === "buyer" ? await strikes() : [];
   if (me.role === "buyer") for (const o of list) {
     const key = me.id + ":" + o.id;
     if (seen[key] && seen[key] !== o.status) {
@@ -474,10 +506,17 @@ async function ordersPage() {
     await run(db.rpc("set_paused", { value: !shop.paused }));
     await show();
   }, "Ordering updated."));
-  return [el("div", { className: "row" }, button("Refresh", () => act(show)), pause), grid(list.map(o => {
+  return [mineStrikes.length > 0 && el("p", { className: "notice", textContent: `You have ${mineStrikes.length} of 3 strikes in the last 30 days.` }), el("div", { className: "row" }, button("Refresh", () => act(show)), pause), grid(list.map(o => {
     const node = orderCard(o, shop);
     if (o.id === scanned) node.className += " found";
     if (me.role === "buyer" && o.status === "completed" && !done.has(o.id)) node.append(reviewForm(o));
+    if (me.role === "buyer" && o.payment !== "unpaid") node.append(reportButton(o));
+    if (me.role !== "buyer" && o.status === "received" && o.payment === "rejected") node.append(button("Fake payment: cancel and strike", () => {
+      if (confirm("Give this buyer a strike? Only do this if no payment arrived.")) act(async () => {
+        await run(db.rpc("report_buyer", { oid: o.id }));
+        await show();
+      }, "Order cancelled and strike recorded.");
+    }));
     return node;
   }), "No orders yet."), logList(log)];
 }
@@ -565,7 +604,7 @@ function passwordPage() {
     act(async () => {
       await run(db.auth.updateUser({ password, data: { must_change: false } }));
       me.mustChange = false;
-      view = tabs[me.role][0];
+      view = me.terms_at ? tabs[me.role][0] : "Terms";
       await show();
     }, "Password changed.");
   };
@@ -573,7 +612,7 @@ function passwordPage() {
 }
 
 async function accountsPage() {
-  const [list, open] = await Promise.all([run(db.from("profiles").select("*").order("name")), orders()]);
+  const [list, open, given] = await Promise.all([run(db.from("profiles").select("*").order("name")), orders(), strikes()]);
   const create = el("form", { className: "panel" },
     el("h2", { textContent: "Create an account" }),
     field("Full name", { name: "name", required: true, maxLength: 40 }),
@@ -627,7 +666,11 @@ async function accountsPage() {
         }, "Order moved to the log.");
       })));
     return card(el("h2", { textContent: user.name }), el("p", { textContent: user.email }),
-      el("label", {}, "Student ID", sid), el("label", {}, "Role", role), el("label", { className: "check" }, active, "Active"), apply, reset, theirs);
+      el("label", {}, "Student ID", sid), el("label", {}, "Role", role), el("label", { className: "check" }, active, "Active"), apply, reset, theirs,
+      given.some(k => k.user_id === user.id) && button(`Clear strikes (${given.filter(k => k.user_id === user.id).length})`, () => act(async () => {
+        await run(db.from("strikes").delete().eq("user_id", user.id));
+        await show();
+      }, "Strikes cleared.")));
   };
   const draw = () => {
     finder = search.value;
@@ -725,7 +768,7 @@ const pages = {
     const own = list.filter(p => shops.some(s => s.id === p.stall_id));
     return [productForm(null, shops), grid(own.map(p => productForm(p)), "No products yet.")];
   },
-  "Accounts": accountsPage, "Overview": overviewPage, "Discounts": discountsPage, "Settings": settingsPage, "History": historyPage, "Now serving": servingPage, "Password": passwordPage
+  "Accounts": accountsPage, "Overview": overviewPage, "Discounts": discountsPage, "Settings": settingsPage, "History": historyPage, "Now serving": servingPage, "Password": passwordPage, "Terms": termsPage, "Reports": reportsPage
 };
 
 $("authForm").onsubmit = event => {
