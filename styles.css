@@ -112,10 +112,9 @@ button,input,select,textarea,.panel{border-radius:6px}
 .board .ready{background:#a8341f}
 .receipt{width:150px;align-self:center;background:#fff;padding:6px;border-radius:6px}
 .found{outline:4px solid var(--gold)}
-body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
-.qr{-webkit-touch-callout:default}
 .details{white-space:pre-line;font-weight:600;overflow-wrap:anywhere}
 .more{display:grid;gap:14px;padding-top:8px}
 .terms{text-align:left;max-width:640px;margin-inline:auto}
 footer summary{padding-bottom:0}
+.empty{color:var(--soft);padding:12px 0}
+@media (min-width:641px){nav{flex:1 1 420px;flex-wrap:wrap;justify-content:flex-end;overflow:visible}}
