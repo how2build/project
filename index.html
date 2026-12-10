@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src https://*.supabase.co; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>STI Campus Store</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<link href="styles.css" rel="stylesheet">
+</head>
+<body>
+<header><strong class="brand">STI <span>Campus Store</span></strong><nav id="nav" aria-label="Main"></nav></header>
+<p id="msg" role="status"></p>
+<main>
+  <section id="auth" class="split" hidden>
+    <div><h1>Order ahead. Skip the line.</h1><p>Choose your items, pay by GCash, and pick them up with your queue number.</p></div>
+    <form id="authForm" class="panel">
+      <h2 id="authTitle">Log in</h2>
+      <label id="nameField" hidden>Full name<input name="fullname" maxlength="40" autocomplete="name"></label>
+      <label>Email<input name="email" type="email" autocomplete="email" required></label>
+      <label>Password<input name="password" type="password" minlength="8" autocomplete="current-password" required></label>
+      <button class="primary" id="authButton">Log in</button>
+      <button type="button" id="switch">Create an account</button>
+    </form>
+  </section>
+  <div id="app"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
