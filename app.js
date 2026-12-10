@@ -209,7 +209,7 @@ function stallForm(stall, owners) {
     admin && el("label", {}, "Seller who runs it", owner),
     stall && [text("GCash account name", "gcash_name", 60), text("GCash number", "gcash_number", 20),
       field("Upload GCash QR (leave empty to keep the current one)", { name: "qr", type: "file", accept: "image/jpeg,image/png,image/webp" }),
-      el("p", { className: "soft", textContent: stall.qr_url ? "A QR code is saved." : "No QR yet, so payment is in demo mode." }),
+      el("p", { className: "soft", textContent: stall.qr_url ? "A QR code is saved." : "No QR yet. Buyers see your GCash number; with no number either, payment is in demo mode." }),
       el("label", { className: "check" }, el("input", { type: "checkbox", name: "open", checked: stall.open }), "Open for orders")],
     el("button", { className: "primary", textContent: stall ? "Save stall" : "Add stall" }));
   form.onsubmit = event => {
@@ -320,10 +320,10 @@ const update = (order, action, text, primary) => button(text, () => {
 }, primary);
 
 function payForm(order, shop) {
-  const demo = !shop.qr_url;
+  const demo = !shop.qr_url && !shop.gcash_number;
   const form = el("form", { className: "panel" },
     demo ? el("strong", { textContent: "DEMO PAYMENT. Do not send real money." })
-      : el("img", { className: "qr", src: shop.qr_url, alt: "GCash QR code of the shop" }),
+      : shop.qr_url ? el("img", { className: "qr", src: shop.qr_url, alt: "GCash QR code of the shop" }) : el("strong", { textContent: "Pay to this GCash number" }),
     el("p", { textContent: demo ? "To try it, enter any 13 digits." : `Send exactly ${peso(order.total)} to ${shop.gcash_name} ${shop.gcash_number}, or pay at the cashier.` }),
     !demo && shop.gcash_number && button("Copy GCash number", () => navigator.clipboard.writeText(shop.gcash_number)
       .then(() => say("GCash number copied."), () => say(`Copy it by hand: ${shop.gcash_number}`))),
@@ -482,23 +482,37 @@ async function ordersPage() {
   }), "No orders yet."), logList(log)];
 }
 
+function photoField(p) {
+  const preview = el("img", { className: "photo", alt: "Photo preview", src: p?.image_url || "", hidden: !p?.image_url });
+  const input = el("input", { name: "photo", type: "file", accept: "image/jpeg,image/png,image/webp" });
+  input.onchange = () => {
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => { preview.src = reader.result; preview.hidden = false; };
+    reader.readAsDataURL(file);
+  };
+  return el("div", {}, el("label", {}, "Photo (optional, up to 2 MB)", input), preview);
+}
+
 function productForm(p, shops) {
   const stall = !p && el("select", { name: "stall_id", required: true }, shops.map(s => new Option(s.name, s.id)));
   const form = el("form", { className: p ? "card" : "panel" },
     el("h2", { textContent: p ? p.name : "Add a product" }),
     stall && el("label", {}, "Stall", stall),
-    field("Size (optional, use the same name for each size)", { name: "size", maxLength: 12, value: p?.size || "" }),
     field("Name", { name: "name", required: true, maxLength: 60, value: p?.name || "" }),
-    field("Description", { name: "description", maxLength: 300, value: p?.description || "" }, "textarea"),
-    field("Category", { name: "category", required: true, maxLength: 40, value: p?.category || "Others" }),
-    field("Photo: https link or images/file.jpg", { name: "image_url", pattern: "(https://|images/).*", value: p?.image_url || "" }),
-    el("label", { className: "check" }, el("input", { type: "checkbox", name: "featured", checked: p?.featured || false }), "Featured on home page"),
     field("Price (₱)", { name: "price", type: "number", min: "0.01", max: "100000", step: "0.01", required: true, value: p?.price ?? "" }),
     field("Stock", { name: "stock", type: "number", min: "0", max: "10000", step: "1", required: true, value: p?.stock ?? "" }),
-    el("label", { className: "check" }, el("input", { type: "checkbox", name: "available", checked: p?.available ?? true }), "Available"),
-    field("Or upload a photo (JPG, PNG or WebP, up to 2 MB)", { name: "photo", type: "file", accept: "image/jpeg,image/png,image/webp" }),
-    el("fieldset", {}, el("legend", { textContent: "Sold on" }), ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day, i) =>
-      el("label", { className: "check" }, el("input", { type: "checkbox", name: "day", value: i, checked: (p?.days ?? "0123456").includes(String(i)) }), day))),
+    photoField(p),
+    el("details", {}, el("summary", { textContent: "More options" }), el("div", { className: "more" },
+      field("Description", { name: "description", maxLength: 300, value: p?.description || "" }, "textarea"),
+      field("Category", { name: "category", required: true, maxLength: 40, value: p?.category || "Others" }),
+      field("Size (optional, use the same name for each size)", { name: "size", maxLength: 12, value: p?.size || "" }),
+      field("Photo: https link or images/file.jpg", { name: "image_url", pattern: "(https://|images/).*", value: p?.image_url || "" }),
+      el("label", { className: "check" }, el("input", { type: "checkbox", name: "available", checked: p?.available ?? true }), "Available"),
+      el("label", { className: "check" }, el("input", { type: "checkbox", name: "featured", checked: p?.featured || false }), "Featured on home page"),
+      el("fieldset", {}, el("legend", { textContent: "Sold on" }), ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day, i) =>
+      el("label", { className: "check" }, el("input", { type: "checkbox", name: "day", value: i, checked: (p?.days ?? "0123456").includes(String(i)) }), day))))),
     el("button", { className: "primary", textContent: p ? "Save changes" : "Add product" }),
     p && button("Delete", () => {
       if (confirm(`Delete ${p.name}?`)) act(async () => {
