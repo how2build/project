@@ -38,7 +38,7 @@ const grid = (items, empty) => items.length ? el("div", { className: "grid" }, i
 
 const optional = request => run(request).catch(() => []);
 const unread = () => optional(db.from("notes").select("*").eq("seen", false));
-let alerted = 0;
+let alerted = 0, news = 0;
 
 async function run(request) {
   const { data, error } = await request;
@@ -83,14 +83,13 @@ async function show() {
   const mine = ++ticket;
   $("auth").hidden = !!me;
   $("passwordLink").hidden = !me || me.mustChange || !me.terms_at;
-  $("nav").replaceChildren();
   if (!me) {
+    $("nav").replaceChildren();
     const guest = await homePage();
     if (mine === ticket) $("app").replaceChildren(...guest);
     return;
   }
-  const news = (await unread()).length;
-  if (mine !== ticket) return;
+  const drawNav = () => {
   $("nav").replaceChildren();
   const links = (me.mustChange || !me.terms_at ? [] : tabs[me.role] || tabs.buyer).map(name => {
     const count = name === "Cart" ? Object.values(cart).reduce((a, b) => a + b, 0) : 0;
@@ -99,9 +98,19 @@ async function show() {
     return link;
   });
   $("nav").append(...links, button("Log out", logout));
+  };
+  drawNav();
+  unread().then(list => {
+    if (mine !== ticket || !me) return;
+    news = list.length;
+    drawNav();
+  });
   let content;
   try {
-    content = await (pages[view] || pages.Orders)();
+    let waited;
+    content = await Promise.race([(pages[view] || pages.Orders)(),
+      new Promise((resolve, reject) => { waited = setTimeout(() => reject(new Error("The server took too long to answer.")), 15000); })
+    ]).finally(() => clearTimeout(waited));
   } catch (error) {
     content = el("div", { className: "panel" }, el("p", { textContent: "This page could not load. Check your connection." }),
       el("p", { className: "soft", textContent: error.message || "" }), button("Try again", () => act(show), true));
@@ -560,9 +569,46 @@ function reportButton(order) {
 }
 
 const orderLog = () => optional(db.from("order_log").select("*").order("id", { ascending: false }).limit(500));
+function shortList(list, line) {
+  const box = el("ul", {}, list.slice(0, 15).map(line));
+  if (list.length <= 15) return box;
+  let shown = 15;
+  const more = button("Show more", () => {
+    box.append(...list.slice(shown, shown += 15).map(line));
+    more.hidden = shown >= list.length;
+  });
+  return el("div", {}, box, more);
+}
+
+async function everything(table) {
+  const rows = [];
+  for (let from = 0; ; from += 1000) {
+    const part = await run(db.from(table).select("*").order("id").range(from, from + 999));
+    rows.push(...part);
+    if (part.length < 1000) return rows;
+  }
+}
+
+const saveOrderLog = () => button("Save order log", () => act(async () => {
+  const rows = await everything("order_log");
+  if (!rows.length) return "The order log is empty.";
+  download("order-log.csv", [["Date", "Queue", "Stall", "Buyer", "Items", "Total", "Status", "Payment", "GCash reference"],
+    ...rows.map(o => [o.order_day, o.queue_no, o.stall_name, o.buyer_name, o.items.map(i => `${i.name} x${i.qty}`).join("; "), o.total, o.status, o.payment, o.reference])]);
+  return "Order log saved to your downloads.";
+}));
+
+const saveHistory = () => button("Save activity history", () => act(async () => {
+  const [rows, people] = await Promise.all([everything("audit"), run(db.from("profiles").select("id, name"))]);
+  const names = Object.fromEntries(people.map(p => [p.id, p.name]));
+  download("activity-history.csv", [["Time", "Who", "Action", "Area", "Record"],
+    ...rows.map(a => [new Date(a.at).toLocaleString("en-PH"), names[a.actor] || "System", a.action, a.area, names[a.ref] || a.ref])]);
+  return "Activity history saved to your downloads.";
+}), true);
+
 const logList = list => el("details", {}, el("summary", { textContent: `Order log (${list.length})` }),
   el("p", { className: "soft", textContent: "Completed and cancelled orders move here after 3 days." }),
-  el("ul", {}, list.map(o => el("li", { textContent: `${o.order_day} #${o.queue_no}, ${o.stall_name || ""}, ${me.role === "buyer" ? "" : o.buyer_name + ", "}${o.items.map(i => `${i.name} × ${i.qty}`).join(", ")}, ${peso(o.total)}, ${labels[o.status]}, ${labels[o.payment]}${o.reference ? ", ref " + o.reference : ""}` }))));
+  me.role !== "buyer" && saveOrderLog(),
+  shortList(list, o => el("li", { textContent: `${o.order_day} #${o.queue_no}, ${o.stall_name || ""}, ${me.role === "buyer" ? "" : o.buyer_name + ", "}${o.items.map(i => `${i.name} × ${i.qty}`).join(", ")}, ${peso(o.total)}, ${labels[o.status]}, ${labels[o.payment]}${o.reference ? ", ref " + o.reference : ""}` })));
 const settings = () => run(db.from("settings").select("*").eq("id", 1).single());
 
 async function ordersPage() {
@@ -843,8 +889,8 @@ async function historyPage() {
   const today = new Date().toDateString();
   const fresh = list.filter(a => new Date(a.at).toDateString() === today);
   const older = list.filter(a => new Date(a.at).toDateString() !== today);
-  return [el("h2", { textContent: "Today" }), fresh.length ? el("ul", {}, fresh.map(line)) : el("p", { textContent: "Nothing yet today." }),
-    el("details", {}, el("summary", { textContent: `Earlier (${older.length})` }), el("ul", {}, older.map(line)))];
+  return [el("div", { className: "row" }, saveHistory(), saveOrderLog()), el("h2", { textContent: "Today" }), fresh.length ? shortList(fresh, line) : el("p", { textContent: "Nothing yet today." }),
+    el("details", {}, el("summary", { textContent: `Earlier (${older.length})` }), shortList(older, line))];
 }
 
 const pages = {
@@ -881,6 +927,8 @@ $("authForm").onsubmit = event => {
 };
 
 $("passwordLink").onclick = () => { view = "Password"; scrollTo(0, 0); act(show); };
+
+$("termsLink").onclick = () => { $("termsDialog").showModal(); $("termsDialog").scrollTop = 0; };
 
 $("switch").onclick = () => {
   signingUp = !signingUp;
