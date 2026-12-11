@@ -76,6 +76,7 @@ async function start() {
 async function show() {
   const mine = ++ticket;
   $("auth").hidden = !!me;
+  $("passwordLink").hidden = !me || me.mustChange || !me.terms_at;
   $("nav").replaceChildren();
   if (!me) {
     const guest = await homePage();
@@ -88,7 +89,7 @@ async function show() {
     link.setAttribute("aria-current", name === view ? "page" : "false");
     return link;
   });
-  $("nav").append(...links, button("Password", () => { view = "Password"; act(show); }), button("Log out", logout));
+  $("nav").append(...links, button("Log out", logout));
   const content = await pages[view]();
   if (mine === ticket) $("app").classList.toggle("enter", shownView !== view);
   if (mine === ticket) shownView = view;
@@ -809,6 +810,8 @@ $("authForm").onsubmit = event => {
     if (message) return message;
   });
 };
+
+$("passwordLink").onclick = () => { view = "Password"; scrollTo(0, 0); act(show); };
 
 $("switch").onclick = () => {
   signingUp = !signingUp;

@@ -92,24 +92,24 @@ button:not(:disabled):active{transform:scale(.96)}
 .actions button{flex:1 1 130px}
 summary{cursor:pointer;font-weight:600;padding:12px 0}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-:root{--bg:#f6efe2;--card:#fffdf7;--ink:#33241c;--soft:#756256;--line:#dccdb4;--navy:#33241c;--blue:#a8341f;--gold:#f2b63d;--tint:#ede2cc}
+:root{--bg:#f6efe2;--card:#fffdf7;--ink:#0f4c45;--soft:#756256;--line:#dccdb4;--navy:#0f4c45;--blue:#c93a17;--gold:#ffc53d;--tint:#ede2cc}
 @media (prefers-color-scheme:dark){:root{--bg:#1a1410;--card:#251d17;--ink:#f6ecdd;--soft:#c2b09d;--line:#44362b;--tint:#31261d;--blue:#ff9275}}
 h1,h2,h3,.brand,.price,.queue{font-family:Fraunces,Georgia,serif}
-header,footer,header nav{background:#33241c}
+header,footer,header nav{background:#0f4c45}
 header{border-bottom:0}
-header::after{content:"";position:absolute;left:0;right:0;top:100%;height:12px;background:radial-gradient(circle at 12px 0,#a8341f 12px,transparent 12.5px) 0 0/24px 12px repeat-x;pointer-events:none}
-.primary,.choice button[aria-pressed="true"]{background:#a8341f;border-color:#a8341f;color:#fff}
-.hero{background:#2f5d46;border-radius:6px;border:6px solid #8a5a35;box-shadow:var(--shadow)}
+header::after{content:"";position:absolute;left:0;right:0;top:100%;height:12px;background:radial-gradient(circle at 12px 0,#c93a17 12px,transparent 12.5px) 0 0/24px 12px repeat-x;pointer-events:none}
+.primary,.choice button[aria-pressed="true"]{background:#c93a17;border-color:#c93a17;color:#fff}
+.hero{background:#0f7a63;border-radius:6px;border:6px solid #ffc53d;box-shadow:var(--shadow)}
 .hero h2{font-family:Fraunces,Georgia,serif}
 .card{border-radius:6px 6px 16px 16px;box-shadow:0 3px 0 var(--line)}
 .card:has(.photo){padding-top:30px;position:relative}
-.card:has(.photo)::before{content:"";position:absolute;inset:0 0 auto;height:18px;background:repeating-linear-gradient(90deg,#a8341f 0 18px,#fff4dc 18px 36px);border-radius:5px 5px 0 0}
-.card:nth-child(3n+2):has(.photo)::before{background:repeating-linear-gradient(90deg,#2f5d46 0 18px,#fff4dc 18px 36px)}
-.price{align-self:flex-start;background:var(--gold);color:#33241c;padding:2px 14px 2px 10px;border-radius:3px 16px 16px 3px;transform:rotate(-2deg)}
+.card:has(.photo)::before{content:"";position:absolute;inset:0 0 auto;height:18px;background:repeating-linear-gradient(90deg,#c93a17 0 18px,#fff4dc 18px 36px);border-radius:5px 5px 0 0}
+.card:nth-child(3n+2):has(.photo)::before{background:repeating-linear-gradient(90deg,#0f7a63 0 18px,#fff4dc 18px 36px)}
+.price{align-self:flex-start;background:var(--gold);color:#0f4c45;padding:2px 14px 2px 10px;border-radius:3px 16px 16px 3px;transform:rotate(-2deg)}
 button,input,select,textarea,.panel{border-radius:6px}
 .board{display:flex;flex-wrap:wrap;gap:12px}
-.board>div{background:#2f5d46;color:#fff;border:4px solid #8a5a35;border-radius:8px;padding:12px 22px;text-align:center}
-.board .ready{background:#a8341f}
+.board>div{background:#0f7a63;color:#fff;border:4px solid #ffc53d;border-radius:8px;padding:12px 22px;text-align:center}
+.board .ready{background:#c93a17}
 .receipt{width:150px;align-self:center;background:#fff;padding:6px;border-radius:6px}
 .found{outline:4px solid var(--gold)}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -120,3 +120,8 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:d
 .terms{text-align:left;max-width:640px;margin-inline:auto}
 footer summary{padding-bottom:0}
 .stallTitle{border-bottom:4px solid var(--gold);padding-bottom:6px;margin-top:32px}
+:root{--bg:#fff8ec;--card:#ffffff;--ink:#17332f;--soft:#546b66;--line:#f1e1c4;--navy:#0f4c45;--blue:#c93a17;--gold:#ffc53d;--tint:#ffefd1}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1d1b;--card:#15302c;--ink:#fff6e6;--soft:#b4ccc5;--line:#27483f;--tint:#1d3d36;--blue:#ff9d73}}
+.hero{background:linear-gradient(130deg,#0f7a63,#0f4c45);border-color:#ffc53d}
+.footlink{margin-top:12px;background:transparent;border:1px solid #ffc53d;color:#fff}
+.hero{padding:clamp(24px,4vw,44px)}.hero h2{max-width:20ch;font-size:clamp(2rem,4.5vw,3rem)}
