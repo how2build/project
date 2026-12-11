@@ -292,7 +292,15 @@ function stallForm(stall, owners) {
       field("Upload GCash QR (leave empty to keep the current one)", { name: "qr", type: "file", accept: "image/jpeg,image/png,image/webp" }),
       el("p", { className: "soft", textContent: stall.qr_url ? "A QR code is saved." : "No QR yet. Buyers see your GCash number; with no number either, payment is in demo mode." }),
       el("label", { className: "check" }, el("input", { type: "checkbox", name: "open", checked: stall.open }), "Open for orders")],
-    el("button", { className: "primary", textContent: stall ? "Save stall" : "Add stall" }));
+    el("button", { className: "primary", textContent: stall ? "Save stall" : "Add stall" }),
+    admin && stall && button("Delete stall", () => {
+      if (!confirm(`Delete ${stall.name} and all its products and reviews? This cannot be undone.`)) return;
+      act(async () => {
+        await run(db.rpc("delete_stall", { target: stall.id }));
+        stallId = 0;
+        await show();
+      }, "Stall deleted.");
+    }));
   form.onsubmit = event => {
     event.preventDefault();
     const row = Object.fromEntries(new FormData(form));
