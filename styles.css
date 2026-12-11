@@ -125,3 +125,11 @@ footer summary{padding-bottom:0}
 .hero{background:linear-gradient(130deg,#0f7a63,#0f4c45);border-color:#ffc53d}
 .footlink{margin-top:12px;background:transparent;border:1px solid #ffc53d;color:#fff}
 .hero{padding:clamp(24px,4vw,44px)}.hero h2{max-width:20ch;font-size:clamp(2rem,4.5vw,3rem)}
+.desc summary{padding:6px 0;color:var(--blue);list-style:none}
+.desc summary::-webkit-details-marker{display:none}
+.desc summary::after{content:"See description ▾"}
+.desc[open] summary::after{content:"Show less ▴"}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stats .card{text-align:center;padding:10px}
+.stats .queue{font-size:2rem}
+.alerts{max-width:640px}
