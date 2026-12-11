@@ -212,6 +212,21 @@ async function dashboard(list) {
     low.length > 0 && el("p", { className: "notice", textContent: "Low stock: " + low.map(p => `${p.name} (${p.stock})`).join(", ") }));
 }
 
+async function popUp(body) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const worker = await navigator.serviceWorker?.ready;
+  worker?.showNotification("STI Campus Store", { body, icon: "icon.png" });
+}
+
+function notifyButton() {
+  if (!("Notification" in window) || !navigator.serviceWorker || Notification.permission === "granted") return null;
+  return button("🔔 Turn on notifications", async () => {
+    const answer = await Notification.requestPermission();
+    say(answer === "granted" ? "Notifications are on while the site is open." : "Notifications are blocked. Check your browser settings.");
+    act(show);
+  });
+}
+
 async function alertsPage() {
   const list = await run(db.from("notes").select("*").order("id", { ascending: false }).limit(50));
   if (list.some(n => !n.seen)) await run(db.from("notes").update({ seen: true }).eq("seen", false));
@@ -413,6 +428,8 @@ function orderCard(order, shop) {
     el("strong", { textContent: `${staff ? "Buyer number" : "Your number"} ${order.queue_no} · Stall ${order.stall_id}` }),
     el("p", { className: "soft", textContent: `${order.stall?.name || ""} · ${order.order_day}${staff ? ", " + order.buyer_name : ""}` }),
     el("span", { className: "badge", textContent: labels[order.status] }),
+    order.status === "ready" && el("div", { className: "pickup" }, el("strong", { textContent: "Ready for pickup!" }),
+      el("span", { textContent: `Go to Stall ${order.stall_id}, ${order.stall?.name || ""}, and show number ${order.queue_no}.` })),
     order.pickup_at && el("strong", { textContent: "Pre-order, pickup at " + clock(order.pickup_at) }),
     order.status !== "cancelled" && el("ol", { className: "steps" }, ["received", "confirmed", "preparing", "ready", "completed"].map((step, i, all) => el("li", { className: i <= all.indexOf(order.status) ? "done" : "", textContent: step === "ready" ? "Ready" : labels[step] }))),
     el("ul", {}, order.order_items.map(i => el("li", { textContent: `${i.name} × ${i.qty}` }))),
@@ -566,7 +583,7 @@ async function ordersPage() {
     await run(db.rpc("set_paused", { value: !shop.paused }));
     await show();
   }, "Ordering updated."));
-  return [summary, mineStrikes.length > 0 && el("p", { className: "notice", textContent: `You have ${mineStrikes.length} of 3 strikes in the last 30 days.` }), el("div", { className: "row" }, button("Refresh", () => act(show)), pause), grid(list.map(o => {
+  return [notifyButton(), summary, mineStrikes.length > 0 && el("p", { className: "notice", textContent: `You have ${mineStrikes.length} of 3 strikes in the last 30 days.` }), el("div", { className: "row" }, button("Refresh", () => act(show)), pause), grid(list.map(o => {
     const node = orderCard(o, shop);
     if (o.id === scanned) node.className += " found";
     if (me.role === "buyer" && o.status === "completed" && !done.has(o.id)) node.append(reviewForm(o));
@@ -881,13 +898,14 @@ setInterval(() => {
 }, 15000);
 
 setInterval(async () => {
-  if (!me || document.hidden) return;
+  if (!me) return;
   const list = await unread();
   const latest = Math.max(0, ...list.map(n => n.id));
   if (latest > alerted) {
     alerted = latest;
     say(list.find(n => n.id === latest).body);
-    navigator.vibrate?.(200);
+    navigator.vibrate?.([200, 100, 200]);
+    popUp(list.find(n => n.id === latest).body);
   }
 }, 15000);
 
@@ -895,6 +913,8 @@ addEventListener("offline", () => say("You are offline. Changes will not be save
 addEventListener("online", () => { say("Back online."); if (me && !busy) act(show); });
 addEventListener("unhandledrejection", () => say("Something went wrong. Refresh the page if it continues."));
 addEventListener("error", event => { if (event.message) say("Something went wrong. Refresh the page if it continues."); });
+
+navigator.serviceWorker?.register("sw.js").catch(() => {});
 
 if (!window.supabase) say("Could not load the login service. Check your connection and refresh.");
 else if (configured) act(start);

@@ -133,3 +133,4 @@ footer summary{padding-bottom:0}
 .stats .card{text-align:center;padding:10px}
 .stats .queue{font-size:2rem}
 .alerts{max-width:640px}
+.pickup{display:grid;gap:4px;background:var(--gold);color:#17332f;border-radius:6px;padding:12px;font-size:1.1rem}
