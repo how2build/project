@@ -2,9 +2,6 @@
 document.getElementById("footerTerms").append(document.getElementById("termsText").content.cloneNode(true));
 const $ = id => document.getElementById(id);
 let timer;
-const reason = error => /fetch|network|load failed/i.test(error.message || "")
-  ? "Cannot reach the store. Check your internet connection and try again."
-  : error.message || "Something went wrong. Try again.";
 const say = text => {
   clearTimeout(timer);
   $("msg").textContent = text;
@@ -23,7 +20,6 @@ const tabs = {
 const nextStep = { confirmed: ["preparing", "Start preparing"], preparing: ["ready", "Ready for pickup"], ready: ["completed", "Complete"] };
 const labels = { received: "Received", confirmed: "Confirmed", preparing: "Preparing", ready: "Ready for pickup", completed: "Completed", cancelled: "Cancelled", unpaid: "Not paid", submitted: "Waiting for verification", paid: "Paid", rejected: "Payment rejected" };
 const today = () => String(new Date(Date.now() + 8 * 3600000).getUTCDay());
-const sellable = (p, qty = 1) => p.stall?.open !== false && p.available && p.stock >= qty && (p.days ?? "0123456").includes(today());
 const seen = {};
 let scanned = Number(location.hash.match(/^#o(\d+)$/)?.[1] || 0), shownView = "", stallId = 0, catalog = [];
 let me = null, view = "", search = "", category = "", promo = "", cart = {}, signingUp = false, busy = false, ticket = 0;
@@ -36,11 +32,7 @@ function el(tag, props = {}, ...children) {
 const button = (text, onclick, primary) => el("button", { type: "button", textContent: text, onclick, className: primary ? "primary" : "" });
 const field = (text, props, tag = "input") => el("label", {}, text, el(tag, props));
 const card = (...children) => el("article", { className: "card" }, ...children);
-const grid = (items, empty) => items.length ? el("div", { className: "grid" }, items) : el("p", { className: "empty", textContent: empty });
-const failure = (error, retry, ...extra) => el("div", { className: "panel" },
-  el("h2", { textContent: "This page did not load" }),
-  el("p", { textContent: reason(error) }),
-  el("div", { className: "row" }, button("Try again", () => act(retry), true), ...extra));
+const grid = (items, empty) => items.length ? el("div", { className: "grid" }, items) : el("p", { textContent: empty });
 
 async function run(request) {
   const { data, error } = await request;
@@ -55,7 +47,7 @@ async function act(task, done = "") {
   try {
     say(await task() || done);
   } catch (error) {
-    say(reason(error));
+    say(error.message || "Something went wrong. Check your connection.");
   } finally {
     busy = false;
   }
@@ -65,17 +57,8 @@ const save = () => { try { localStorage.setItem("cart:" + me.id, JSON.stringify(
 const restore = () => { try { return JSON.parse(localStorage.getItem("cart:" + me.id)) || {}; } catch { return {}; } };
 
 async function start() {
-  let session;
-  try {
-    ({ session } = await run(db.auth.getSession()));
-    me = session ? await run(db.from("profiles").select("*").eq("id", session.user.id).single()) : null;
-  } catch (error) {
-    me = null;
-    $("auth").hidden = true;
-    $("nav").replaceChildren();
-    $("app").replaceChildren(failure(error, start, button("Log out", logout)));
-    return;
-  }
+  const { session } = await run(db.auth.getSession());
+  me = session ? await run(db.from("profiles").select("*").eq("id", session.user.id).single()) : null;
   if (me && !me.active) {
     await run(db.auth.signOut());
     me = null;
@@ -95,7 +78,7 @@ async function show() {
   $("auth").hidden = !!me;
   $("nav").replaceChildren();
   if (!me) {
-    const guest = await homePage().catch(error => [failure(error, show)]);
+    const guest = await homePage();
     if (mine === ticket) $("app").replaceChildren(...guest);
     return;
   }
@@ -106,8 +89,7 @@ async function show() {
     return link;
   });
   $("nav").append(...links, button("Password", () => { view = "Password"; act(show); }), button("Log out", logout));
-  let content;
-  try { content = await pages[view](); } catch (error) { content = failure(error, show); }
+  const content = await pages[view]();
   if (mine === ticket) $("app").classList.toggle("enter", shownView !== view);
   if (mine === ticket) shownView = view;
   if (mine === ticket) $("app").replaceChildren(...(view === "Home" ? [] : [el("h1", { textContent: view })]), ...[content].flat().filter(Boolean));
@@ -154,6 +136,19 @@ function toggleFavorite(id) {
   act(show);
 }
 
+const sectionOrder = ["Food", "Dishes", "Water and drinks", "School supplies", "Uniforms", "Gadgets", "Others"];
+
+function sections(list) {
+  const stallNames = [...new Set(list.map(p => p.stall?.name || "Shop"))].sort();
+  return stallNames.flatMap(stall => {
+    const own = list.filter(p => (p.stall?.name || "Shop") === stall);
+    const rank = name => sectionOrder.includes(name) ? sectionOrder.indexOf(name) : sectionOrder.length;
+    const names = [...new Set(own.map(p => p.category))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    return [el("h2", { className: "stallTitle", textContent: stall }), ...names.flatMap(name => [
+      el("h3", { textContent: name }), grid(productGroups(own.filter(p => p.category === name)), "")])];
+  });
+}
+
 function productGroups(list) {
   const groups = new Map();
   for (const p of list) {
@@ -181,7 +176,7 @@ function sizedCard(options) {
 }
 
 function productCard(p) {
-  const open = sellable(p);
+  const open = p.stall?.open !== false && p.available && p.stock > 0 && (p.days ?? "0123456").includes(today());
   const photo = p.image_url
     ? el("img", { className: "photo", src: p.image_url, alt: p.name, loading: "lazy" })
     : el("div", { className: "photo", textContent: icon(p.name + " " + p.category), ariaHidden: "true" });
@@ -197,7 +192,6 @@ function productCard(p) {
 
 async function homePage() {
   const [shop, list] = await Promise.all([shopInfo(), products()]);
-  const featured = list.filter(p => p.featured);
   const info = [["Shop hours", shop.hours], ["Find us", shop.location], ["Pickup", shop.pickup]];
   return [
     el("div", { className: "hero" },
@@ -208,8 +202,7 @@ async function homePage() {
     me && list.length && el("h2", { textContent: "Shop by category" }),
     me && el("div", { className: "tiles" }, [...new Set(list.map(p => p.category))].map(name => button(`${icon(name)} ${name}`, () => { category = name; search = ""; view = "Menu"; act(show); }))),
     shop.announcement && el("p", { className: "notice", textContent: shop.announcement }),
-    el("h2", { textContent: "Featured" }),
-    grid(productGroups(featured.length ? list.filter(p => featured.some(x => x.name === p.name && x.stall_id === p.stall_id)) : list.slice(0, 4)), "Products are coming soon."),
+    ...(list.length ? sections(list) : [el("p", { textContent: "Products are coming soon." })]),
     el("div", { className: "grid info" }, info.map(([title, text]) => card(el("h3", { textContent: title }), el("p", { textContent: text }))))
   ].filter(Boolean);
 }
@@ -259,7 +252,7 @@ async function stallsPage() {
   }
   return grid(list.map(stall => card(
     el("div", { className: "photo", textContent: "🏪", ariaHidden: "true" }),
-    el("h3", { textContent: stall.name }), el("p", { textContent: stall.description }),
+    el("h3", { textContent: `Stall ${stall.id}: ${stall.name}` }), el("p", { textContent: stall.description }),
     el("p", { className: "soft", textContent: `${stall.open ? "Open" : "Closed"} · ${items.filter(p => p.stall_id === stall.id).length} products` }),
     el("p", { textContent: rating(rated.filter(r => r.stall_id === stall.id)) }),
     el("ul", {}, rated.filter(r => r.stall_id === stall.id && r.note).slice(0, 2).map(r => el("li", { textContent: `${r.author}: ${r.note}` }))),
@@ -287,7 +280,7 @@ async function menuPage() {
     const saved = favorites();
     const shown = list.filter(p => p.name.toLowerCase().includes(search.trim().toLowerCase())
       && (!category || (category === "*" ? saved.includes(p.id) : p.category === category)));
-    results.replaceChildren(grid(productGroups(shown), "No products match."));
+    results.replaceChildren(...(shown.length ? sections(shown) : [el("p", { textContent: "No products match." })]));
   };
   input.oninput = select.onchange = draw;
   draw();
@@ -304,7 +297,7 @@ async function cartPage() {
   if (!lines.length) return el("p", { textContent: "Your cart is empty. Add items from the Menu." });
   const total = lines.reduce((sum, p) => sum + p.price * cart[p.id], 0);
   const rows = lines.map(p => el("div", { className: "row" },
-    el("span", { textContent: `${p.name} × ${cart[p.id]} = ${peso(p.price * cart[p.id])}${sellable(p, cart[p.id]) ? "" : " (not available)"}` }),
+    el("span", { textContent: `${p.name} × ${cart[p.id]} = ${peso(p.price * cart[p.id])}` }),
     el("span", {},
       button("−", () => { if (--cart[p.id] < 1) delete cart[p.id]; save(); act(show); }),
       button("+", () => addToCart(p)),
@@ -319,15 +312,13 @@ async function cartPage() {
     return `Order placed. Your queue number is ${number}. Pay now to confirm it.`;
   }), true);
   const code = el("input", { value: promo, maxLength: 20, oninput: () => { promo = code.value; } });
-  const blocked = lines.some(p => !sellable(p, cart[p.id]));
-  checkout.disabled = shop.paused || blocked;
+  checkout.disabled = shop.paused;
   return el("div", { className: "panel" }, rows,
     el("label", {}, "Pickup time", slot),
     el("label", {}, "Discount code (optional)", code),
     el("strong", { textContent: "Subtotal: " + peso(total) }),
     el("p", { textContent: "Payment method: GCash. Any discount appears on your order before you pay." }),
     shop.paused && el("p", { className: "notice", textContent: "Ordering is paused for now." }),
-    blocked && el("p", { className: "notice", textContent: "Some items are sold out, not sold today, or have less stock than your cart. Lower the amount or remove them." }),
     checkout);
 }
 
@@ -362,7 +353,7 @@ function payForm(order, shop) {
 }
 
 function orderCard(order, shop) {
-  const staff = me.role !== "buyer";
+  const staff = me.role === "admin" || (me.role === "seller" && order.stall?.owner_id === me.id);
   const open = !["completed", "cancelled"].includes(order.status);
   const unpaid = ["unpaid", "rejected"].includes(order.payment);
   const actions = [];
@@ -372,6 +363,7 @@ function orderCard(order, shop) {
   if (open && (staff ? order.status !== "ready" : order.status === "received" && unpaid)) actions.push(update(order, "cancelled", "Cancel order"));
   return card(
     el("div", { className: "queue", textContent: "#" + String(order.queue_no).padStart(3, "0") }),
+    el("strong", { textContent: `${staff ? "Buyer number" : "Your number"} ${order.queue_no} · Stall ${order.stall_id}` }),
     el("p", { className: "soft", textContent: `${order.stall?.name || ""} · ${order.order_day}${staff ? ", " + order.buyer_name : ""}` }),
     el("span", { className: "badge", textContent: labels[order.status] }),
     order.pickup_at && el("strong", { textContent: "Pre-order, pickup at " + clock(order.pickup_at) }),
@@ -425,10 +417,7 @@ const clock = slot => new Date(`2000-01-01T${slot}`).toLocaleTimeString("en-PH",
 function download(name, rows) {
   const cell = value => `"${String(value ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
   const url = URL.createObjectURL(new Blob(["\ufeff" + rows.map(row => row.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));
-  const link = el("a", { href: url, download: name });
-  document.body.append(link);
-  link.click();
-  link.remove();
+  el("a", { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -449,28 +438,6 @@ function reportPanel() {
     }), true));
 }
 
-function parseCsv(text) {
-  const firstLine = text.split(/\r?\n/, 1)[0];
-  const separator = firstLine.split(";").length > firstLine.split(",").length ? ";" : ",";
-  const rows = [];
-  let row = [], cell = "", quoted = false;
-  const endCell = () => { row.push(cell.trim()); cell = ""; };
-  const endRow = () => { endCell(); if (row.some(Boolean)) rows.push(row); row = []; };
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (quoted) {
-      if (char === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (char === '"') quoted = false;
-      else cell += char;
-    } else if (char === '"') quoted = true;
-    else if (char === separator) endCell();
-    else if (char === "\n" || char === "\r") { if (char === "\r" && text[i + 1] === "\n") i++; endRow(); }
-    else cell += char;
-  }
-  endRow();
-  return rows;
-}
-
 function bulkPanel() {
   const file = el("input", { type: "file", accept: ".csv" });
   return el("div", { className: "panel" }, el("h2", { textContent: "Upload a class list" }),
@@ -479,13 +446,10 @@ function bulkPanel() {
     button("Create accounts", () => act(async () => {
       const text = await file.files[0]?.text();
       if (!text) return "Choose a CSV file first.";
-      const table = parseCsv(text.replace(/^\ufeff/, ""));
-      const head = (table.shift() || []).map(title => title.toLowerCase().replace(/[\s-]+/g, "_"));
-      if (!head.includes("name") || !head.includes("email")) return "The first row must hold the headings name, student_id, email and role.";
-      const rows = table.map(cells => Object.fromEntries(head.map((title, i) => [title, cells[i] || ""])));
+      const rows = text.replace(/^\ufeff/, "").split(/\r?\n/).filter(line => line.trim()).slice(1).map(line => line.split(/[,;]/).map(part => part.trim().replace(/^"|"$/g, "")));
       if (!rows.length || rows.length > 100) return "The list needs 1 to 100 rows below the heading.";
       const results = [["name", "student_id", "email", "temporary_password", "result"]];
-      for (const [i, { name, student_id, email, role }] of rows.entries()) {
+      for (const [i, [name, student_id, email, role]] of rows.entries()) {
         say(`Creating account ${i + 1} of ${rows.length}…`);
         const password = newPassword();
         try {
@@ -582,6 +546,12 @@ function photoField(p) {
   return el("div", {}, el("label", {}, "Photo (optional, up to 2 MB)", input), preview);
 }
 
+function categorySelect(current = "Food") {
+  const select = el("select", { name: "category" }, [...new Set([...sectionOrder, current])].map(name => new Option(name)));
+  select.value = current;
+  return select;
+}
+
 function productForm(p, shops) {
   const stall = !p && el("select", { name: "stall_id", required: true }, shops.map(s => new Option(s.name, s.id)));
   const form = el("form", { className: p ? "card" : "panel" },
@@ -593,7 +563,7 @@ function productForm(p, shops) {
     photoField(p),
     el("details", {}, el("summary", { textContent: "More options" }), el("div", { className: "more" },
       field("Description", { name: "description", maxLength: 300, value: p?.description || "" }, "textarea"),
-      field("Category", { name: "category", required: true, maxLength: 40, value: p?.category || "Others" }),
+      el("label", {}, "Section", categorySelect(p?.category)),
       field("Size (optional, use the same name for each size)", { name: "size", maxLength: 12, value: p?.size || "" }),
       field("Photo: https link or images/file.jpg", { name: "image_url", pattern: "(https://|images/).*", value: p?.image_url || "" }),
       el("label", { className: "check" }, el("input", { type: "checkbox", name: "available", checked: p?.available ?? true }), "Available"),
@@ -844,21 +814,16 @@ $("switch").onclick = () => {
   signingUp = !signingUp;
   $("nameField").hidden = !signingUp;
   $("authForm").elements.fullname.required = signingUp;
-  $("authForm").elements.password.minLength = signingUp ? 10 : 0;
-  $("authForm").elements.password.autocomplete = signingUp ? "new-password" : "current-password";
   $("authTitle").textContent = $("authButton").textContent = signingUp ? "Create account" : "Log in";
   $("switch").textContent = signingUp ? "I already have an account" : "Create an account";
   say("");
 };
 
-function refresh() {
-  const active = document.activeElement;
-  const typing = $("app").contains(active) && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName);
-  const filled = [...document.querySelectorAll("#app input[name=ref]")].some(input => input.value);
-  if (me && !busy && !typing && !filled && !document.hidden && ["Orders", "My orders", "Now serving"].includes(view)) show().catch(error => say(reason(error)));
-}
-setInterval(refresh, 20000);
-document.addEventListener("visibilitychange", refresh);
+setInterval(() => {
+  const typing = $("app").contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+  const filled = [...document.querySelectorAll("input[name=ref]")].some(input => input.value);
+  if (me && !busy && !typing && !filled && !document.hidden && ["Orders", "My orders", "Now serving"].includes(view)) show().catch(error => say(error.message));
+}, 15000);
 
 if (configured) act(start);
 else { $("auth").hidden = false; say("Setup needed: add your Supabase URL and key to config.js."); }
