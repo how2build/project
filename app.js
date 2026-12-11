@@ -62,6 +62,15 @@ async function act(task, done = "") {
 const save = () => { try { localStorage.setItem("cart:" + me.id, JSON.stringify(cart)); } catch {} };
 const restore = () => { try { return JSON.parse(localStorage.getItem("cart:" + me.id)) || {}; } catch { return {}; } };
 
+function lastPage() {
+  const list = tabs[me.role] || tabs.buyer;
+  try {
+    const saved = sessionStorage.getItem("page:" + me.id);
+    if (list.includes(saved)) return saved;
+  } catch {}
+  return list[0];
+}
+
 async function start() {
   const { session } = await run(db.auth.getSession());
   me = session ? await run(db.from("profiles").select("*").eq("id", session.user.id).single()) : null;
@@ -74,13 +83,16 @@ async function start() {
   if (me) {
     cart = restore();
     me.mustChange = !!session.user.user_metadata?.must_change;
-    view = me.mustChange ? "Password" : !me.terms_at ? "Terms" : scanned ? (me.role === "buyer" ? "My orders" : "Orders") : tabs[me.role][0];
+    view = me.mustChange ? "Password" : !me.terms_at ? "Terms" : scanned ? (me.role === "buyer" ? "My orders" : "Orders") : lastPage();
   }
   await show();
 }
 
 async function show() {
   const mine = ++ticket;
+  if (me && (tabs[me.role] || tabs.buyer).includes(view)) {
+    try { sessionStorage.setItem("page:" + me.id, view); } catch {}
+  }
   $("auth").hidden = !!me;
   $("passwordLink").hidden = !me || me.mustChange || !me.terms_at;
   if (!me) {
