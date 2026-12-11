@@ -807,8 +807,18 @@ async function accountsPage() {
           await show();
         }, "Order moved to the log.");
       })));
+    const erase = !self && user.role !== "admin" && button("Delete account", () => {
+      const mine = open.filter(o => o.buyer_id === user.id);
+      if (mine.some(o => !["completed", "cancelled"].includes(o.status))) return say("This account has open orders. Complete or remove them first.");
+      if (!confirm(`Delete the account of ${user.name} (${user.email})? This cannot be undone.`)) return;
+      act(async () => {
+        for (const order of mine) await run(db.rpc("admin_remove_order", { oid: order.id }));
+        await manage({ action: "delete", id: user.id });
+        await show();
+      }, "Account deleted.");
+    });
     return card(el("h2", { textContent: user.name }), el("p", { textContent: user.email }),
-      el("label", {}, "Student ID", sid), el("label", {}, "Role", role), el("label", {}, "Student or teacher", kind), el("label", {}, "Helper at stall", helps), el("label", { className: "check" }, active, "Active"), apply, reset, theirs,
+      el("label", {}, "Student ID", sid), el("label", {}, "Role", role), el("label", {}, "Student or teacher", kind), el("label", {}, "Helper at stall", helps), el("label", { className: "check" }, active, "Active"), apply, reset, erase, theirs,
       given.some(k => k.user_id === user.id) && button(`Clear strikes (${given.filter(k => k.user_id === user.id).length})`, () => act(async () => {
         await run(db.from("strikes").delete().eq("user_id", user.id));
         await show();
