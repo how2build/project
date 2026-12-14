@@ -13,6 +13,7 @@
 </head>
 <body>
 <header><strong class="brand"><img src="logo.svg" alt="" width="40" height="40">STI Campus Store</strong><nav id="nav" aria-label="Main"></nav></header>
+<p id="shopStrip" class="strip" hidden></p>
 <p id="msg" role="status"></p>
 <main>
   <section id="auth" class="split" hidden>
@@ -28,19 +29,38 @@
   </section>
   <div id="app"></div>
 </main>
-<footer><strong>STI Campus Store</strong><br>Order ahead, pay by GCash or at the cashier, and pick up on campus.<br><button type="button" class="footlink" id="passwordLink" hidden>Change password</button><br><button type="button" class="footlink" id="termsLink">Terms of Service and Privacy</button></footer>
+<footer>
+  <strong>STI Campus Store</strong><br>Order ahead, pay by GCash or at the cashier, and pick up on campus.
+  <address class="school"><strong>STI College Lipa</strong><br>C.M. Recto Avenue, Brgy. 6, Lipa City<br><a href="tel:+63437562407">(043) 756 2407</a> · <a href="https://www.google.com/maps/search/?api=1&amp;query=STI+College+Lipa" target="_blank" rel="noopener noreferrer">Open in Maps</a></address>
+  <button type="button" class="footlink" id="termsLink">Terms of Service and Privacy</button>
+  <p class="credit">Pill artwork by Little Pills, via Tenor.</p>
+</footer>
 <dialog id="termsDialog" aria-label="Terms of Service and Privacy"><h2>Terms of Service and Privacy</h2><div id="footerTerms" class="terms"></div><form method="dialog"><button class="primary">Close</button></form></dialog>
 <template id="termsText">
-<h3>Using the store</h3><ul><li>Use only your own account and keep your password private.</li><li>Give your real name. Fake or duplicate accounts may be removed.</li></ul>
-<h3>Buyers</h3><ul><li>Check your order before placing it. Pay the exact amount within 2 hours, or it is cancelled.</li><li>Send only the reference number of your own real payment.</li><li>Collect your order on the same day with your queue number.</li></ul>
+<p class="soft">Last updated December 14, 2026.</p>
+<h3>Using the store</h3><ul><li>Use only your own account and keep your password private. Passwords can be shown on screen while you type, so check that nobody is looking.</li><li>Give your real name. Fake or duplicate accounts may be removed.</li><li>The store is a school project for STI College Lipa. The school decides any further action.</li></ul>
+<h3>Your profile</h3><ul><li>Your name and photo are shown to the people you order from or sell to.</li><li>Use a photo of yourself or a plain picture. Do not use photos of other people, offensive images, or pictures you do not have the right to use.</li><li>Do not pretend to be another student, a teacher, a seller or school staff.</li></ul>
+<h3>Respectful language</h3><ul><li>Names, comments, reports and product text are checked, and curse words, racist words and other offensive words are blocked. Describe a problem in plain words instead of typing the offensive word.</li><li>Trying to get around the filter on purpose may lead to a warning or a deactivated account.</li></ul>
+<h3>Opening hours and closing time</h3><ul><li>The shop sets its opening hours. New orders stop a few minutes before closing so the stall can finish what it has.</li><li>The countdown follows the shop's clock, not your phone's, so a wrong phone clock does not change the closing time.</li><li>If you order close to closing, collect your order before the shop closes.</li></ul>
+<h3>Queue number and pickup code</h3><ul><li>Your queue number is shown on the Now serving board and is not secret.</li><li>Your pickup code is secret. Show it only to the seller or staff at the counter. Do not post it, screenshot it for others, or send it in chats.</li><li>Staff may refuse to hand over an order if the code does not match. If you lost the code, staff may check your school ID instead, and this is recorded.</li></ul>
+<h3>Buyers</h3><ul><li>Check your order before placing it. Pay the exact amount within 2 hours, or it is cancelled.</li><li>Send only the reference number of your own real payment.</li><li>Collect your order on the same day with your queue number and pickup code.</li></ul>
 <h3>Strikes</h3><ul><li>You get a strike if an order is left unpaid and cancelled automatically, or if a seller cannot find your payment.</li><li>3 strikes within 30 days blocks new orders until the older ones expire or the administrator clears them.</li><li>Pranks, fake payments or edited screenshots may also be reported to the school, which decides any further action.</li></ul>
-<h3>Sellers</h3><ul><li>Sell only items allowed by the school, with honest names, prices, photos and stock.</li><li>Check GCash before verifying. Prepare paid orders, or refund the buyer in person.</li><li>A seller who takes payment without delivering may be deactivated and reported to the school.</li></ul>
+<h3>Sellers</h3><ul><li>Sell only items allowed by the school, with honest names, prices, photos and stock.</li><li>Check GCash before verifying. Prepare paid orders, or refund the buyer in person.</li><li>Check the pickup code before handing over an order.</li><li>A seller who takes payment without delivering may be deactivated and reported to the school.</li></ul>
+<h3>Reports</h3><ul><li>Anyone with an account can report a stall, an order, another person, a website problem or an idea from the Account tab.</li><li>Only the administrator and school staff can read reports. You can see the status of your own reports.</li><li>Do not send false or joke reports. You can send up to 5 reports a day.</li></ul>
 <h3>Refunds and problems</h3><ul><li>Payments go directly to the stall, not to this website. Refunds are arranged with the stall in person.</li><li>If something goes wrong after paying, use Report a problem on the order within 3 days and keep your GCash receipt.</li><li>If you think a strike is a mistake, talk to the administrator.</li></ul>
-<h3>Privacy</h3><ul><li>The store keeps your name, email, student ID, orders, payment reference numbers and strikes to run the shop.</li><li>Sellers see your name, student ID and orders from their stall. Administrators can see account and order records.</li><li>Ask the administrator to correct or remove your information. Records needed for a dispute may be kept.</li></ul>
+<h3>Privacy and logs</h3><ul><li>The store keeps your name, email, student ID, profile photo, orders, payment reference numbers and strikes to run the shop.</li><li>The Logs tab records what happens in your account, such as orders, status changes, password changes and photo changes. Sellers see the logs of their own stall. Administrators can see account and order records. Log entries are removed after 60 days.</li><li>Your background and header choices are saved only on your own device.</li><li>Ask the administrator to correct or remove your information. Records needed for a dispute may be kept.</li></ul>
+<h3>Artwork</h3><ul><li>The pill background art belongs to its creator (Little Pills) and is shown here for a school project. You can turn it off under Account, then Look and feel.</li></ul>
+<h3>School and contact</h3><ul><li>STI College Lipa, C.M. Recto Avenue, Brgy. 6, Lipa City. Telephone (043) 756 2407.</li><li>These terms can change. When they do, you will be asked to read and accept them again.</li></ul>
 </template>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="config.js"></script>
+<script src="theme.js"></script>
+<script src="hours.js"></script>
+<script src="account.js"></script>
+<script src="reports.js"></script>
+<script src="logs.js"></script>
+<script src="swipe.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

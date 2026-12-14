@@ -49,3 +49,13 @@ Run `tests.sql` in SQL Editor before adding a school email rule. It should show 
 
 ## Not included
 Product size options (add one product per size), push notifications (alerts show only while My orders is open), and creating accounts from the admin screen. Favorites are saved on one device.
+
+## December update (account-update.sql)
+
+Run `account-update.sql` once in the Supabase SQL Editor. It adds opening hours, pickup codes, activity logs, reports, the bad word filter, profile photos and the `avatars` storage bucket. It is safe to run twice. The site still works before you run it, but the new features show a "needs the latest database update" message.
+
+After running it:
+
+1. Sign in as admin, open Settings, and set the opening hours. Orders are only blocked outside the hours when "Block orders outside opening hours" is ticked.
+2. Optional: put the pill GIF at `assets/pills.gif`. Without it the site loads the GIF from Tenor.
+3. To block more words, run `insert into blocked_words (word, whole) values ('word', true);` (`whole` false also matches inside other text).
