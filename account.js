@@ -127,17 +127,35 @@ function profilePanel() {
 }
 
 function appearancePanel() {
+  const isOn = (kind, id) => kind === "wall" ? look.wall === id : kind === "line" ? look.line === id : kind === "theme" ? look.theme === id : look.mode === id;
   const sample = (kind, id, name) => {
-    const tile = el("button", { type: "button", className: "tile " + kind, ariaPressed: String(kind === "wall" ? look.wall === id : look.line === id) },
-      el("span", { className: kind === "wall" ? "swatch" : "lineSample" }), el("span", { textContent: name }));
+    const tile = el("button", { type: "button", className: "tile " + kind, ariaPressed: String(isOn(kind, id)) },
+      el("span", { className: kind === "line" ? "lineSample" : "swatch" }), el("span", { textContent: name }));
     tile.dataset.id = id;
     const swatch = tile.firstChild;
-    if (kind === "wall") swatch.style.background = id === "color" ? look.color : id === "photo" ? "var(--tint)" : wallpaperImage(id) === "none" ? "var(--card)" : wallpaperImage(id);
-    else swatch.dataset.line = id;
-    if (kind === "wall" && id === "pills") { swatch.style.backgroundSize = "40px"; }
+    if (kind === "wall") {
+      const size = wallpapers.find(w => w.id === id)?.tile;
+      swatch.style.background = id === "color" ? look.color : id === "photo" ? "var(--tint)" : wallpaperImage(id) === "none" ? "var(--card)" : wallpaperImage(id);
+      if (size) swatch.style.backgroundSize = size === "130px" ? "40px" : size;
+    } else if (kind === "theme") {
+      const [, , navy, blue, gold] = themes.find(t => t[0] === id);
+      swatch.style.background = `linear-gradient(90deg,${navy} 0 34%,${blue} 34% 67%,${gold} 67%)`;
+    } else if (kind === "mode") {
+      swatch.style.background = id === "dark" ? "#141d33" : id === "light" ? "#ffffff" : "linear-gradient(90deg,#ffffff 50%,#141d33 50%)";
+    } else swatch.dataset.line = id;
     return tile;
   };
   const mark = (kind, id) => document.querySelectorAll(`.tile.${kind}`).forEach(tile => tile.setAttribute("aria-pressed", String(tile.dataset.id === id)));
+  const themeTiles = el("div", { className: "tiles tiny" }, themes.map(([id, name]) => {
+    const tile = sample("theme", id, name);
+    tile.onclick = () => { setLook({ theme: id }); mark("theme", id); };
+    return tile;
+  }));
+  const modeTiles = el("div", { className: "tiles tiny" }, modes.map(([id, name]) => {
+    const tile = sample("mode", id, name);
+    tile.onclick = () => { setLook({ mode: id }); mark("mode", id); };
+    return tile;
+  }));
   const walls = el("div", { className: "tiles tiny" }, wallpapers.map(w => {
     const tile = sample("wall", w.id, w.name);
     tile.onclick = () => { setLook({ wall: w.id }); mark("wall", w.id); extras(); };
@@ -178,6 +196,7 @@ function appearancePanel() {
   }));
   return el("div", { className: "panel" }, el("h2", { textContent: "Look and feel" }),
     el("p", { className: "soft", textContent: "Saved on this device only. Other people keep their own look." }),
+    el("h3", { textContent: "Theme colors" }), themeTiles, el("h3", { textContent: "Light or dark" }), modeTiles,
     el("h3", { textContent: "Background" }), walls, extra,
     el("h3", { textContent: "Header line" }), lines, el("h3", { textContent: "Line color" }), accentRow,
     button("Reset my look", () => { setLook({ ...defaultLook }); act(show); }));

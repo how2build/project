@@ -59,3 +59,8 @@ After running it:
 1. Sign in as admin, open Settings, and set the opening hours. Orders are only blocked outside the hours when "Block orders outside opening hours" is ticked.
 2. Optional: put the pill GIF at `assets/pills.gif`. Without it the site loads the GIF from Tenor.
 3. To block more words, run `insert into blocked_words (word, whole) values ('word', true);` (`whole` false also matches inside other text).
+
+## Fixing permissions and starting fresh
+
+- `fix-grants.sql`: run once if a page says "permission denied for table". It gives logged-in users read access to the new tables.
+- `fresh-start.sql`: run when you are ready to launch. It makes `automatebotfill@gmail.com` an administrator (sign up with that email and confirm it first) and clears all orders, logs, reports, reviews, strikes and alerts. Change `wipe_other_accounts` to `true` first if you also want every other account deleted. Stalls, products and settings stay. This cannot be undone.

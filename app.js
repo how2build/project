@@ -45,6 +45,7 @@ let alerted = 0, news = 0;
 
 async function run(request) {
   const { data, error } = await request;
+  if (/permission denied for table (activity_log|concerns|order_codes|shop_hours)/.test(error?.message || "")) throw new Error("Permission missing for a new table. Run fix-grants.sql in the Supabase SQL Editor.");
   if (missingTables.includes(error?.code)) throw new Error("This feature needs the latest database update. Run account-update.sql in the Supabase SQL Editor.");
   if (error) throw error.code === "23505" ? new Error("That reference number was already used.") : error;
   return data;
@@ -885,21 +886,26 @@ async function accountsPage() {
 }
 
 async function overviewPage() {
-  const [current, log] = await Promise.all([orders(), orderLog()]);
-  const list = current.concat(log.map(o => ({ ...o, order_items: o.items })));
-  const done = list.filter(o => o.status === "completed");
-  const stats = [
-    ["Total orders", list.length],
-    ["Open orders", list.filter(o => !["completed", "cancelled"].includes(o.status)).length],
-    ["Payments to verify", list.filter(o => o.payment === "submitted" && o.status === "received").length],
-    ["Completed sales", peso(done.reduce((sum, o) => sum + Number(o.total), 0))]
-  ];
-  const sold = {};
-  for (const item of done.flatMap(o => o.order_items)) sold[item.name] = (sold[item.name] || 0) + item.qty;
-  const popular = Object.entries(sold).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  return [reportPanel(), grid(stats.map(([name, value]) => card(el("p", { textContent: name }), el("div", { className: "queue", textContent: value }))), ""),
-    el("h2", { textContent: "Popular items" }),
-    popular.length ? el("ol", {}, popular.map(([name, qty]) => el("li", { textContent: `${name}: ${qty} sold` }))) : el("p", { textContent: "No completed sales yet." })];
+  const [current, log, shops] = await Promise.all([orders(), orderLog(), stalls()]);
+  const everything = current.concat(log.map(o => ({ ...o, order_items: o.items })));
+  const sections = managed(shops).flatMap(stall => {
+    const list = everything.filter(o => o.stall_id ? o.stall_id === stall.id : o.stall_name === stall.name);
+    const done = list.filter(o => o.status === "completed");
+    const stats = [
+      ["Total orders", list.length],
+      ["Open orders", list.filter(o => !["completed", "cancelled"].includes(o.status)).length],
+      ["Payments to verify", list.filter(o => o.payment === "submitted" && o.status === "received").length],
+      ["Completed sales", peso(done.reduce((sum, o) => sum + Number(o.total), 0))]
+    ];
+    const sold = {};
+    for (const item of done.flatMap(o => o.order_items)) sold[item.name] = (sold[item.name] || 0) + item.qty;
+    const popular = Object.entries(sold).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    return [el("h2", { textContent: `${stall.name} (Stall ${stall.id})` }),
+      grid(stats.map(([name, value]) => card(el("p", { textContent: name }), el("div", { className: "queue", textContent: value }))), ""),
+      el("h3", { textContent: "Popular items" }),
+      popular.length ? el("ol", {}, popular.map(([name, qty]) => el("li", { textContent: `${name}: ${qty} sold` }))) : el("p", { textContent: "No completed sales yet." })];
+  });
+  return [reportPanel(), ...(sections.length ? sections : [el("p", { textContent: "No stalls yet." })])];
 }
 
 async function settingsPage() {

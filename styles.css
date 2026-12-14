@@ -253,3 +253,28 @@ footer a{color:#ffc53d}
 .lineSample[data-line=dash]{--line-mask:var(--mask-dash);--line-tile:24px 6px;--line-h:6px}
 .lineSample[data-line=none]{--line-h:2px}
 .alerts .notice .badge{justify-self:start}
+
+html[data-theme=sunny]{--bg:#fff8ec;--card:#ffffff;--ink:#17332f;--soft:#546b66;--line:#f1e1c4;--navy:#0f4c45;--blue:#c93a17;--gold:#ffc53d;--tint:#ffefd1;color-scheme:light}
+html[data-theme=sunny][data-mode=dark]{--bg:#0d1d1b;--card:#15302c;--ink:#fff6e6;--soft:#b4ccc5;--line:#27483f;--navy:#0f4c45;--blue:#ff9d73;--gold:#ffc53d;--tint:#1d3d36;color-scheme:dark}
+@media (prefers-color-scheme:dark){html[data-theme=sunny]:not([data-mode=light]){--bg:#0d1d1b;--card:#15302c;--ink:#fff6e6;--soft:#b4ccc5;--line:#27483f;--navy:#0f4c45;--blue:#ff9d73;--gold:#ffc53d;--tint:#1d3d36;color-scheme:dark}}
+html[data-theme=ocean]{--bg:#eef6fb;--card:#ffffff;--ink:#0b3550;--soft:#4f6b7e;--line:#cfe0ec;--navy:#0b4f7a;--blue:#1d6fd1;--gold:#ffd166;--tint:#dcecf7;color-scheme:light}
+html[data-theme=ocean][data-mode=dark]{--bg:#0a1a26;--card:#112636;--ink:#eaf4fb;--soft:#a9c0d1;--line:#23405a;--navy:#0b4f7a;--blue:#7fb8ff;--gold:#ffd166;--tint:#183246;color-scheme:dark}
+@media (prefers-color-scheme:dark){html[data-theme=ocean]:not([data-mode=light]){--bg:#0a1a26;--card:#112636;--ink:#eaf4fb;--soft:#a9c0d1;--line:#23405a;--navy:#0b4f7a;--blue:#7fb8ff;--gold:#ffd166;--tint:#183246;color-scheme:dark}}
+html[data-theme=berry]{--bg:#fbf0f5;--card:#ffffff;--ink:#4a1130;--soft:#7b5368;--line:#f0d3e0;--navy:#6b1747;--blue:#c2185b;--gold:#ffc2d4;--tint:#f8dde8;color-scheme:light}
+html[data-theme=berry][data-mode=dark]{--bg:#1a0d14;--card:#261520;--ink:#fbe9f1;--soft:#c9a6b8;--line:#45263a;--navy:#6b1747;--blue:#ff8fb8;--gold:#ffc2d4;--tint:#33202c;color-scheme:dark}
+@media (prefers-color-scheme:dark){html[data-theme=berry]:not([data-mode=light]){--bg:#1a0d14;--card:#261520;--ink:#fbe9f1;--soft:#c9a6b8;--line:#45263a;--navy:#6b1747;--blue:#ff8fb8;--gold:#ffc2d4;--tint:#33202c;color-scheme:dark}}
+html[data-theme=forest]{--bg:#f1f6ee;--card:#ffffff;--ink:#1f3a24;--soft:#566b5a;--line:#d3e0cb;--navy:#234d2b;--blue:#2f7d32;--gold:#f2c94c;--tint:#e0ecd9;color-scheme:light}
+html[data-theme=forest][data-mode=dark]{--bg:#0e1a10;--card:#17261a;--ink:#eaf4e6;--soft:#a8c2ac;--line:#2a4430;--navy:#234d2b;--blue:#8fd48f;--gold:#f2c94c;--tint:#1e3322;color-scheme:dark}
+@media (prefers-color-scheme:dark){html[data-theme=forest]:not([data-mode=light]){--bg:#0e1a10;--card:#17261a;--ink:#eaf4e6;--soft:#a8c2ac;--line:#2a4430;--navy:#234d2b;--blue:#8fd48f;--gold:#f2c94c;--tint:#1e3322;color-scheme:dark}}
+html[data-theme=grape]{--bg:#f5f1fb;--card:#ffffff;--ink:#2b1a4a;--soft:#6a5a86;--line:#ddd2f0;--navy:#3b2278;--blue:#6d3fd0;--gold:#ffd54a;--tint:#e7def7;color-scheme:light}
+html[data-theme=grape][data-mode=dark]{--bg:#130f20;--card:#1d1730;--ink:#f0eafc;--soft:#b8a9d6;--line:#342a55;--navy:#3b2278;--blue:#b79bff;--gold:#ffd54a;--tint:#271f40;color-scheme:dark}
+@media (prefers-color-scheme:dark){html[data-theme=grape]:not([data-mode=light]){--bg:#130f20;--card:#1d1730;--ink:#f0eafc;--soft:#b8a9d6;--line:#342a55;--navy:#3b2278;--blue:#b79bff;--gold:#ffd54a;--tint:#271f40;color-scheme:dark}}
+html[data-theme=mono]{--bg:#f3f3f3;--card:#ffffff;--ink:#1d1d1d;--soft:#666666;--line:#dddddd;--navy:#222222;--blue:#444444;--gold:#bdbdbd;--tint:#e8e8e8;color-scheme:light}
+html[data-theme=mono][data-mode=dark]{--bg:#101010;--card:#1b1b1b;--ink:#f1f1f1;--soft:#a8a8a8;--line:#333333;--navy:#222222;--blue:#d0d0d0;--gold:#8a8a8a;--tint:#262626;color-scheme:dark}
+@media (prefers-color-scheme:dark){html[data-theme=mono]:not([data-mode=light]){--bg:#101010;--card:#1b1b1b;--ink:#f1f1f1;--soft:#a8a8a8;--line:#333333;--navy:#222222;--blue:#d0d0d0;--gold:#8a8a8a;--tint:#262626;color-scheme:dark}}
+.stallOverview{margin-bottom:12px}
+.tile.theme .swatch,.tile.mode .swatch{height:30px}
+header,footer,header nav{background:var(--navy)}
+.hero{background:linear-gradient(130deg,color-mix(in srgb,var(--navy),#2fbf9a 40%),var(--navy))}
+.price{color:var(--navy)}
+.strip{color:#17332f}
