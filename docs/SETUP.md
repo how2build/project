@@ -91,3 +91,9 @@ Run `publish-update.sql` once, after `december-update.sql`. It is safe to run tw
 ## Sections update (sections-update.sql)
 
 Run `sections-update.sql` once, after `publish-update.sql`. It is safe to run twice. It adds sections (groups of students). The administrator and school staff create sections and put students in them under Accounts. Each new order remembers the buyer's section, so stalls can filter their orders by section.
+
+## Language filter update (filter-update.sql)
+
+Run `filter-update.sql` once, after `sections-update.sql`. It is safe to run twice. It replaces the word check with a much stricter one. It sees through capital letters in the middle of a word (LeonardNegga), spaces and symbols between letters, number and symbol swaps (n1gga, $hit), repeated letters, look-alike letters from other alphabets, and accents. It adds a larger English, Filipino and Bisaya word list, and patterns for common spellings. Words that look bad but are fine (Nigeria, snigger) are in the `allowed_words` table.
+
+The administrator can add or remove blocked words in Settings, under Language filter, and can find existing accounts whose names break the rules and rename them. The filter only checks text when it is saved, so old names have to be renamed there.

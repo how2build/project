@@ -1067,7 +1067,7 @@ async function settingsPage() {
   };
   const hours = await hoursForm().catch(error => el("p", { className: "notice", textContent: error.message }));
   const announce = await announcePanel();
-  return [announce, form, hours];
+  return [announce, form, hours, await filterPanel()];
 }
 
 async function discountsPage() {
