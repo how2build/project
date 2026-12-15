@@ -83,15 +83,24 @@ async function changeAvatar(file) {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Choose a JPG, PNG or WebP photo.");
   const blob = await resizeImage(file, 256, true, 0.85);
   const path = `${me.id}/${crypto.randomUUID()}.jpg`;
-  await run(db.storage.from("avatars").upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" }));
+  try {
+    await run(db.storage.from("avatars").upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" }));
+  } catch (error) {
+    throw new Error(/row-level security|violates/i.test(error.message) ? "Photo upload was blocked. Run december-update.sql in the Supabase SQL Editor, then try again." : "Photo upload failed: " + error.message);
+  }
   const url = db.storage.from("avatars").getPublicUrl(path).data.publicUrl;
-  await run(db.rpc("set_my_profile", { new_avatar: url }));
+  try {
+    await run(db.rpc("set_my_profile", { new_avatar: url }));
+  } catch (error) {
+    await db.storage.from("avatars").remove([path]).catch(() => {});
+    throw new Error("Saving the photo failed: " + error.message);
+  }
   const old = avatarPath(me.avatar_url);
   me.avatar_url = url;
   if (old) await db.storage.from("avatars").remove([old]).catch(() => {});
 }
 
-function profilePanel() {
+function profilePanel(section) {
   const pick = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", hidden: true });
   pick.onchange = () => {
     const file = pick.files[0];
@@ -102,7 +111,7 @@ function profilePanel() {
   const form = el("form", { className: "panel" },
     el("div", { className: "profileTop" }, avatar(me, "big"),
       el("div", {}, el("h2", { textContent: me.name }), el("p", { className: "soft", textContent: me.email }),
-        el("span", { className: "badge", textContent: roleNames[me.role] || me.role }))),
+        el("span", { className: "badge", textContent: roleNames[me.role] || me.role }), section && el("span", { className: "badge", textContent: "Section " + section }))),
     el("div", { className: "row" }, button("Change photo", () => pick.click(), true),
       me.avatar_url && button("Remove photo", () => act(async () => {
         const old = avatarPath(me.avatar_url);
@@ -127,7 +136,7 @@ function profilePanel() {
 }
 
 function appearancePanel() {
-  const isOn = (kind, id) => kind === "wall" ? look.wall === id : kind === "line" ? look.line === id : kind === "theme" ? look.theme === id : look.mode === id;
+  const isOn = (kind, id) => kind === "wall" ? look.wall === id : kind === "line" ? look.line === id : kind === "theme" ? look.theme === id : kind === "deco" ? look.deco === id : look.mode === id;
   const sample = (kind, id, name) => {
     const tile = el("button", { type: "button", className: "tile " + kind, ariaPressed: String(isOn(kind, id)) },
       el("span", { className: kind === "line" ? "lineSample" : "swatch" }), el("span", { textContent: name }));
@@ -135,11 +144,20 @@ function appearancePanel() {
     const swatch = tile.firstChild;
     if (kind === "wall") {
       const size = wallpapers.find(w => w.id === id)?.tile;
-      swatch.style.background = id === "color" ? look.color : id === "photo" ? "var(--tint)" : wallpaperImage(id) === "none" ? "var(--card)" : wallpaperImage(id);
-      if (size) swatch.style.backgroundSize = size === "130px" ? "40px" : size;
+      const chosen = wallpapers.find(w => w.id === id);
+      swatch.style.background = id === "color" ? look.color : id === "photo" || id === "gif" ? "var(--tint)" : wallpaperImage(id) === "none" ? "var(--card)" : wallpaperImage(id);
+      if (chosen?.size) {
+        swatch.style.backgroundSize = "40px 40px,cover";
+        swatch.style.backgroundRepeat = chosen.repeat;
+      } else if (size) swatch.style.backgroundSize = size === "130px" ? "40px" : size;
+      if (id === "gif") swatch.textContent = "GIF";
     } else if (kind === "theme") {
       const [, , navy, blue, gold] = themes.find(t => t[0] === id);
       swatch.style.background = `linear-gradient(90deg,${navy} 0 34%,${blue} 34% 67%,${gold} 67%)`;
+    } else if (kind === "deco") {
+      swatch.textContent = { none: "–", snow: "❄️", xmas: "🎄", food: "🍔", sparkle: "✨", petals: "🌸" }[id];
+      swatch.style.background = "var(--tint)";
+      swatch.style.textAlign = "center";
     } else if (kind === "mode") {
       swatch.style.background = id === "dark" ? "#141d33" : id === "light" ? "#ffffff" : "linear-gradient(90deg,#ffffff 50%,#141d33 50%)";
     } else swatch.dataset.line = id;
@@ -161,6 +179,30 @@ function appearancePanel() {
     tile.onclick = () => { setLook({ wall: w.id }); mark("wall", w.id); extras(); };
     return tile;
   }));
+  const decoTiles = el("div", { className: "tiles tiny" }, decorations.map(([id, name]) => {
+    const tile = sample("deco", id, name);
+    tile.onclick = () => { setLook({ deco: id }); mark("deco", id); };
+    return tile;
+  }));
+  const presetRow = el("div", { className: "presets" }, presets.map(([name, change]) => button(name, () => {
+    setLook(change);
+    act(show);
+  })));
+  const gifFile = el("input", { type: "file", accept: "image/gif" });
+  gifFile.onchange = () => {
+    const file = gifFile.files[0];
+    if (!file) return;
+    if (file.type !== "image/gif") return say("Choose a GIF file.");
+    if (file.size > 900000) return say("That GIF is too big for this device to remember. Use one under 900 KB, or paste a link instead.");
+    blobToDataUrl(file).then(data => { setLook({ gif: data, wall: "gif" }); mark("wall", "gif"); extras(); });
+  };
+  const gifLink = el("input", { type: "url", placeholder: "https://… link ending in .gif", maxLength: 400, ariaLabel: "GIF link" });
+  const useLink = button("Use this link", () => {
+    if (!/^https:\/\/[^\s"'()<>\\]+$/.test(gifLink.value.trim())) return say("Paste a full https link to a GIF.");
+    setLook({ gif: gifLink.value.trim(), wall: "gif" });
+    mark("wall", "gif");
+    say("GIF set. If it does not show, the website blocked it. Upload the file instead.");
+  });
   const extra = el("div", { className: "more" });
   const strength = el("input", { type: "range", min: 10, max: 100, value: look.strength, ariaLabel: "Background strength" });
   strength.oninput = () => setLook({ strength: Number(strength.value) });
@@ -178,6 +220,10 @@ function appearancePanel() {
       look.wall === "color" && el("label", {}, "Pick a color", color),
       look.wall === "photo" && el("label", {}, "Choose a photo from this device", photo),
       look.wall === "photo" && el("p", { className: "soft", textContent: "Your photo stays on this device. It is never uploaded." }),
+      look.wall === "gif" && el("label", {}, "Upload a GIF from this device (under 900 KB)", gifFile),
+      look.wall === "gif" && el("label", {}, "Or paste a link to a GIF", gifLink),
+      look.wall === "gif" && useLink,
+      look.wall === "gif" && el("p", { className: "soft", textContent: "Only use GIFs you are allowed to use. Stays on this device." }),
       look.wall !== "plain" && el("label", {}, "Background strength", strength),
       look.wall === "pills" && el("p", { className: "soft", textContent: "Pill art: Little Pills, via Tenor. Animation pauses if your device asks for reduced motion." })].filter(Boolean));
   }
@@ -196,18 +242,21 @@ function appearancePanel() {
   }));
   return el("div", { className: "panel" }, el("h2", { textContent: "Look and feel" }),
     el("p", { className: "soft", textContent: "Saved on this device only. Other people keep their own look." }),
+    el("h3", { textContent: "Quick looks" }), presetRow,
     el("h3", { textContent: "Theme colors" }), themeTiles, el("h3", { textContent: "Light or dark" }), modeTiles,
     el("h3", { textContent: "Background" }), walls, extra,
+    el("h3", { textContent: "Floating decorations" }), decoTiles,
+    el("p", { className: "soft", textContent: "Decorations pause if your device asks for reduced motion." }),
     el("h3", { textContent: "Header line" }), lines, el("h3", { textContent: "Line color" }), accentRow,
     button("Reset my look", () => { setLook({ ...defaultLook }); act(show); }));
 }
 
 async function accountPage() {
-  const [shops, mine, mineStrikes] = await Promise.all([stalls(), myConcerns(), me.role === "buyer" ? strikes() : []]);
+  const [shops, mine, mineStrikes, sectionRows] = await Promise.all([stalls(), myConcerns(), me.role === "buyer" ? strikes() : [], me.section_id ? optional(db.from("sections").select("name").eq("id", me.section_id)) : []]);
   const draft = reportDraft;
   reportDraft = null;
   return el("div", { className: "accountGrid" },
-    profilePanel(),
+    profilePanel(sectionRows[0]?.name),
     me.mustChange ? null : passwordForm(async () => { await show(); }),
     appearancePanel(),
     mineStrikes.length > 0 && el("p", { className: "notice", textContent: `You have ${mineStrikes.length} of 3 strikes in the last 30 days.` }),

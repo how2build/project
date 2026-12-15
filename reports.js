@@ -36,20 +36,42 @@ function concernForm(shops, draft) {
   return form;
 }
 
-function myConcernsPanel(list, shops) {
-  if (!list.length) return null;
+const repliesKey = () => "repliesSeen:" + me.id;
+const replyId = c => `${c.id}:${c.handled_at}`;
+
+function repliesSeen() {
+  try { return JSON.parse(localStorage.getItem(repliesKey())) || []; } catch { return []; }
+}
+
+function markRepliesSeen(list) {
+  try { localStorage.setItem(repliesKey(), JSON.stringify([...new Set([...repliesSeen(), ...list.filter(c => c.reply).map(replyId)])].slice(-200))); } catch {}
+}
+
+async function newReplies() {
+  const seen = new Set(repliesSeen());
+  return (await myConcerns()).filter(c => c.reply && !seen.has(replyId(c)));
+}
+
+function myConcernsPanel(list, shops, onlyAnswered) {
+  const shown = onlyAnswered ? list.filter(c => c.reply) : list;
+  if (!shown.length) return null;
   const names = Object.fromEntries(shops.map(s => [s.id, s.name]));
-  return el("div", { className: "panel" }, el("h2", { textContent: "My reports" }),
-    list.map(c => el("div", { className: "notice" },
-      el("strong", { textContent: c.subject }),
-      el("p", { className: "soft", textContent: `${concernKinds[c.kind]}${c.stall_id ? " · " + (names[c.stall_id] || "Stall " + c.stall_id) : ""} · ${new Date(c.at).toLocaleDateString("en-PH")} · ${concernStatus[c.status]}` }),
-      c.reply && el("p", { textContent: `${c.handled_name}: ${c.reply}` }))));
+  const seen = new Set(repliesSeen());
+  const panel = el("div", { className: "panel" }, el("h2", { textContent: onlyAnswered ? "Answers to your reports" : "My reports" }),
+    shown.slice(0, onlyAnswered ? 5 : 20).map(c => el("div", { className: "notice" },
+      el("div", { className: "row" }, el("strong", { textContent: c.subject }), c.reply && !seen.has(replyId(c)) && el("span", { className: "badge", textContent: "New response" })),
+      el("p", { className: "soft", textContent: `${concernKinds[c.kind]}${c.stall_id ? " · " + (names[c.stall_id] || "Stall " + c.stall_id) : ""}${c.order_ref ? " · order " + c.order_ref : ""} · ${new Date(c.at).toLocaleDateString("en-PH")} · ${concernStatus[c.status]}` }),
+      c.reply ? el("p", { className: "notice replyBox" }, el("strong", { textContent: `${c.handled_name || "School staff"} replied: ` }), c.reply)
+        : el("p", { className: "soft", textContent: "No response yet. We will answer here." }))));
+  markRepliesSeen(shown);
+  return panel;
 }
 
 function concernCard(c, names) {
   const handle = (status, ask) => button(ask.label, () => {
-    const note = ask.reply ? prompt("Message for the person who reported this (optional, up to 300 characters)") : "";
+    const note = ask.reply ? prompt("Write the response the person will see (required, up to 300 characters)") : "";
     if (note === null) return;
+    if (ask.reply && note.trim().length < 3) return say("Please write a short response so the person knows what happened.");
     act(async () => {
       await run(db.rpc("handle_concern", { cid: c.id, new_status: status, note: note || null }));
       await show();
@@ -90,11 +112,22 @@ async function reportsPage() {
     grid(shown.map(c => concernCard(c, names)), "No reports here."),
     problems.length > 0 && el("h2", { textContent: "Order problems" }),
     problems.length > 0 && grid(problems.map(r => card(el("h3", { textContent: r.stall_name }), el("p", { textContent: `From ${r.buyer_name}, order ${r.order_id}` }), el("p", { textContent: r.note }),
-      button("Mark resolved", () => act(async () => {
-        await run(db.from("reports").delete().eq("order_id", r.order_id));
-        await show();
-      }, "Report resolved.")))), "")
+      el("div", { className: "actions" },
+        answerProblem(r, "resolved", "Resolve", true),
+        answerProblem(r, "dismissed", "Close without action")))), "")
   ].filter(Boolean);
+}
+
+function answerProblem(r, status, label, primary) {
+  return button(label, () => {
+    const note = prompt("Write the response the buyer will see (required, up to 300 characters)");
+    if (note === null) return;
+    if (note.trim().length < 3) return say("Please write a short response so the buyer knows what happened.");
+    act(async () => {
+      await run(db.rpc("respond_order_problem", { oid: r.order_id, new_status: status, note }));
+      await show();
+    }, "Response sent to the buyer.");
+  }, primary);
 }
 
 function reportButton(order) {
