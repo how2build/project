@@ -49,6 +49,7 @@ async function run(request) {
   if (/permission denied for table (activity_log|concerns|order_codes|shop_hours)/.test(error?.message || "")) throw new Error("Permission missing for a new table. Run fix-grants.sql in the Supabase SQL Editor.");
   if (/place_prepaid_order|quote_order/.test(error?.message || "") && /schema cache|Could not find/i.test(error?.message || "")) throw new Error("Checkout needs the latest database update. Run publish-update.sql in the Supabase SQL Editor.");
   if (/create_section|rename_section|delete_section|assign_section|section_id|section_name/.test(error?.message || "") && /schema cache|Could not find|does not exist/i.test(error?.message || "")) throw new Error("Sections need the latest database update. Run sections-update.sql in the Supabase SQL Editor.");
+  if (error?.code === "42883") throw new Error("Checkout problem: " + error.message);
   if (missingTables.includes(error?.code)) throw new Error("This feature needs the latest database update. Run account-update.sql in the Supabase SQL Editor.");
   if (error) throw error.code === "23505" ? new Error("That reference number was already used.") : error;
   return data;
